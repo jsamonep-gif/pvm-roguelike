@@ -1,0 +1,870 @@
+package com.pvmroguelike;
+
+import com.pvmroguelike.data.TaskPool;
+import com.pvmroguelike.data.WeeklySeed;
+import com.pvmroguelike.model.Bracket;
+import com.pvmroguelike.model.Card;
+import com.pvmroguelike.model.LoadoutTier;
+import com.pvmroguelike.model.RunRecord;
+import com.pvmroguelike.model.RunRules;
+import com.pvmroguelike.model.RunState;
+import com.pvmroguelike.model.StageResult;
+import com.pvmroguelike.model.StageTask;
+import com.pvmroguelike.model.TaskRisk;
+import com.pvmroguelike.model.TaskType;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import javax.inject.Inject;
+import javax.inject.Singleton;
+import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Client;
+import net.runelite.api.NPC;
+import net.runelite.api.Player;
+import net.runelite.api.Skill;
+
+/**
+ * The roguelike state machine.
+ *
+ * Threading: every mutating method is called on the RuneLite client thread (event handlers, or
+ * {@code clientThread.invokeLater} from Swing buttons). Getters are synchronized so the Swing panel
+ * and overlay can read a consistent view.
+ *
+ * Randomness: each run has a seed (the shared weekly seed for leaderboard runs). Every offer draws from its
+ * own sub-seed (per stage, per reroll), so two players on the same seed who make the same choices see the
+ * same offers, regardless of anything else they did.
+ */
+@Slf4j
+@Singleton
+public class RunManager
+{
+	private static final double SECONDS_PER_TICK = 0.6;
+	private static final int ABSOLUTE_MIN_STAGE_SECONDS = 30;
+	private static final int CHRONO_SHARD_SECONDS = 60;
+	private static final int GLASS_CANNON_PENALTY_SECONDS = 90;
+	private static final double TREASURE_SENSE_FACTOR = 1.25;
+	private static final int DRAFT_SIZE = 3;
+
+	private final Client client;
+	private final LoadoutEvaluator loadoutEvaluator;
+	private final RoguelikeConfig config;
+	private final RunHistory runHistory;
+	private final Random seedSource = new Random();
+
+	// ---- run identity / rules (fixed at run start)
+	private RunRules rules;
+	private long runSeed;
+	private String weekId;
+	private String playerName;
+
+	// ---- run state
+	private RunState state = RunState.IDLE;
+	private Bracket bracket;
+	private int stage;
+	private int rerollsThisStage;
+	private long totalScore;
+	private List<StageTask> pathChoices = Collections.emptyList();
+	private StageTask currentTask;
+	private List<Card> draftChoices = Collections.emptyList();
+	private final List<Card> activeCards = new ArrayList<>();
+	private final List<StageResult> results = new ArrayList<>();
+	private int secondWindCharges;
+	private int rerollTokens;
+	private int chronoBonusSeconds;
+	private int timePenaltySeconds;
+	private double curseBonus;
+	private int stageTicksRemaining;
+	private int stageTicksTotal;
+	private LoadoutTier lastLockedTier;
+	private String gameOverReason;
+	private String statusMessage;
+	private RunRecord lastRecord;
+	private boolean lastRecordWasBest;
+
+	// ---- prep clock (real time, CHOOSING_PATH only; drafting is free)
+	private long prepStartedAtNanos;
+	private int lastPrepDebtSeconds;
+
+	// ---- kill attribution (NPC indices this player has hit during the stage)
+	private final Set<Integer> engagedNpcs = new HashSet<>();
+	private final Set<Integer> countedKills = new HashSet<>();
+
+	/** Bumped whenever the panel's action area needs rebuilding (state / choices change). */
+	private int structureVersion;
+
+	private Runnable changeListener = () -> { };
+	private Consumer<String> announcer = s -> { };
+
+	@Inject
+	public RunManager(Client client, LoadoutEvaluator loadoutEvaluator, RoguelikeConfig config, RunHistory runHistory)
+	{
+		this.client = client;
+		this.loadoutEvaluator = loadoutEvaluator;
+		this.config = config;
+		this.runHistory = runHistory;
+		this.rules = RunRules.fromConfig(config);
+	}
+
+	public void setChangeListener(Runnable listener)
+	{
+		this.changeListener = listener == null ? () -> { } : listener;
+	}
+
+	public void setAnnouncer(Consumer<String> announcer)
+	{
+		this.announcer = announcer == null ? s -> { } : announcer;
+	}
+
+	// =====================================================================================
+	// Lifecycle actions (client thread)
+	// =====================================================================================
+
+	/** IDLE/GAME_OVER -> CHOOSING_PATH. Client thread only. */
+	public synchronized boolean startRun()
+	{
+		Player local = client.getLocalPlayer();
+		if (local == null)
+		{
+			statusMessage = "Log in to start a run.";
+			notifyChange(true);
+			return false;
+		}
+
+		int combat = local.getCombatLevel();
+		int slayer = client.getRealSkillLevel(Skill.SLAYER);
+		boolean ranked = config.rankedRun();
+
+		resetFields();
+		rules = ranked ? RunRules.RANKED : RunRules.fromConfig(config);
+		loadoutEvaluator.setForceGearOnly(rules.isInventoryGearOnly());
+		playerName = local.getName();
+
+		// Leaderboard runs always auto-detect the bracket; the override is a testing tool.
+		RoguelikeConfig.BracketOverride override = config.bracketOverride();
+		bracket = ranked || override == RoguelikeConfig.BracketOverride.AUTO
+			? Bracket.detect(combat, slayer)
+			: Bracket.valueOf(override.name());
+
+		if (ranked)
+		{
+			weekId = WeeklySeed.weekId(Instant.now());
+			runSeed = WeeklySeed.seedFor(weekId, bracket);
+		}
+		else
+		{
+			weekId = null;
+			runSeed = seedSource.nextLong();
+		}
+
+		stage = 1;
+		loadoutEvaluator.recalculate();
+		loadoutEvaluator.resetPeak();
+
+		generatePathChoices(Collections.emptySet());
+		enterChoosingPath();
+		statusMessage = (ranked ? "Leaderboard run (week " + weekId + ")" : "Run")
+			+ " started as " + bracket.getDisplayName() + " (Cb " + combat + ", Slayer " + slayer + ").";
+		announcer.accept(statusMessage);
+		notifyChange(true);
+		return true;
+	}
+
+	/** CHOOSING_PATH -> IN_STAGE. */
+	public synchronized void choosePath(int index)
+	{
+		if (state != RunState.CHOOSING_PATH || index < 0 || index >= pathChoices.size())
+		{
+			return;
+		}
+
+		currentTask = pathChoices.get(index);
+		lastPrepDebtSeconds = computePrepDebtSeconds();
+		int seconds = Math.max(ABSOLUTE_MIN_STAGE_SECONDS, computeStageSeconds(currentTask) - lastPrepDebtSeconds);
+		stageTicksTotal = (int) Math.ceil(seconds / SECONDS_PER_TICK);
+		stageTicksRemaining = stageTicksTotal;
+		engagedNpcs.clear();
+		countedKills.clear();
+
+		// Seed the peak with what the player walks in with.
+		loadoutEvaluator.recalculate();
+		loadoutEvaluator.capturePeak();
+
+		state = RunState.IN_STAGE;
+		statusMessage = "Stage " + stage + ": " + currentTask.describeObjective();
+		String debtNote = lastPrepDebtSeconds > 0 ? ", -" + formatTime(lastPrepDebtSeconds) + " prep debt" : "";
+		announcer.accept(statusMessage + " (" + formatTime(seconds) + debtNote + ")");
+		notifyChange(true);
+	}
+
+	/** Spend a reroll token to regenerate path choices. */
+	public synchronized void rerollPaths()
+	{
+		if (state != RunState.CHOOSING_PATH || rerollTokens <= 0)
+		{
+			return;
+		}
+		rerollTokens--;
+		rerollsThisStage++;
+		Set<String> previous = new HashSet<>();
+		for (StageTask t : pathChoices)
+		{
+			previous.add(t.getId());
+		}
+		generatePathChoices(previous);
+		statusMessage = "Paths rerolled. " + rerollTokens + " token(s) left.";
+		notifyChange(true);
+	}
+
+	/** DRAFTING -> CHOOSING_PATH (next stage). */
+	public synchronized void pickCard(int index)
+	{
+		if (state != RunState.DRAFTING || index < 0 || index >= draftChoices.size())
+		{
+			return;
+		}
+
+		Card card = draftChoices.get(index);
+		activeCards.add(card);
+		curseBonus += card.getMultiplierBonus();
+
+		switch (card)
+		{
+			case CHRONO_SHARD:
+				chronoBonusSeconds += CHRONO_SHARD_SECONDS;
+				break;
+			case SECOND_WIND:
+				secondWindCharges++;
+				break;
+			case TASK_REROLL:
+				rerollTokens++;
+				break;
+			case GLASS_CANNON:
+				timePenaltySeconds += GLASS_CANNON_PENALTY_SECONDS;
+				break;
+			default:
+				// NO_OVERHEADS / IRON_DISCIPLINE / TREASURE_SENSE are enforced by event handlers.
+				break;
+		}
+
+		stage++;
+		rerollsThisStage = 0;
+		generatePathChoices(Collections.emptySet());
+		enterChoosingPath();
+		statusMessage = "Drafted " + card.getDisplayName() + ". Choose your Stage " + stage + " path.";
+		announcer.accept(statusMessage);
+		notifyChange(true);
+	}
+
+	/** Any active state -> GAME_OVER. */
+	public synchronized void abandonRun()
+	{
+		if (state.isRunActive())
+		{
+			gameOver("Run abandoned.");
+		}
+	}
+
+	/** GAME_OVER -> IDLE. */
+	public synchronized void resetToIdle()
+	{
+		resetFields();
+		state = RunState.IDLE;
+		notifyChange(true);
+	}
+
+	// =====================================================================================
+	// Event inputs (client thread)
+	// =====================================================================================
+
+	public synchronized void onGameTick()
+	{
+		if (state == RunState.CHOOSING_PATH)
+		{
+			if (rules.isAutoPickAtCap() && isPrepDebtCapped())
+			{
+				autoPickSafePath();
+			}
+			else
+			{
+				notifyChange(false); // refresh the prep countdown
+			}
+			return;
+		}
+		if (state != RunState.IN_STAGE)
+		{
+			return;
+		}
+		stageTicksRemaining--;
+		if (stageTicksRemaining <= 0)
+		{
+			stageTicksRemaining = 0;
+			gameOver("Time expired on Stage " + stage + ".");
+			return;
+		}
+		notifyChange(false);
+	}
+
+	public synchronized void onLocalPlayerDeath()
+	{
+		if (state != RunState.IN_STAGE)
+		{
+			return;
+		}
+		if (secondWindCharges > 0)
+		{
+			secondWindCharges--;
+			activeCards.remove(Card.SECOND_WIND);
+			statusMessage = "Second Wind consumed! The run continues.";
+			announcer.accept(statusMessage);
+			notifyChange(true);
+			return;
+		}
+		gameOver("You died on Stage " + stage + ".");
+	}
+
+	/** Logging out mid-stage would freeze the tick-based timer, so it ends the run (if the rules say so). */
+	public synchronized void onLoggedOut()
+	{
+		if (state == RunState.IN_STAGE && rules.isFailOnLogout())
+		{
+			gameOver("Logged out during Stage " + stage + ".");
+		}
+	}
+
+	/** A curse rule was broken. Only ends the run if the curse is owned. */
+	public synchronized void onCurseViolation(Card curse, String what)
+	{
+		if (!state.isRunActive() || !activeCards.contains(curse))
+		{
+			return;
+		}
+		gameOver(curse.getDisplayName() + " broken: " + what);
+	}
+
+	/** Local player's hitsplat landed on an NPC. */
+	public synchronized void onDamageDealt(NPC npc, int amount)
+	{
+		if (state != RunState.IN_STAGE || npc == null)
+		{
+			return;
+		}
+		engagedNpcs.add(npc.getIndex());
+		if (amount > 0 && currentTask.getType() == TaskType.DAMAGE_DEALT && currentTask.matchesTarget(npc.getName()))
+		{
+			currentTask.addProgress(amount);
+			checkStageComplete();
+		}
+	}
+
+	/** Mark an NPC as engaged without damage (e.g. the player is interacting with it). */
+	public synchronized void onNpcEngaged(NPC npc)
+	{
+		if (state == RunState.IN_STAGE && npc != null)
+		{
+			engagedNpcs.add(npc.getIndex());
+		}
+	}
+
+	/** NPC died (ActorDeath, or NpcDespawned with isDead()). De-duplicated per NPC index. */
+	public synchronized void onNpcDeath(NPC npc)
+	{
+		if (state != RunState.IN_STAGE || npc == null)
+		{
+			return;
+		}
+		int idx = npc.getIndex();
+		if (!engagedNpcs.contains(idx) || !countedKills.add(idx))
+		{
+			return;
+		}
+		if (currentTask.getType() == TaskType.KILL_COUNT && currentTask.matchesTarget(npc.getName()))
+		{
+			currentTask.addProgress(1);
+			checkStageComplete();
+		}
+	}
+
+	/** Clean up tracking once an NPC leaves the scene (indices get reused). */
+	public synchronized void onNpcDespawned(NPC npc)
+	{
+		if (npc == null)
+		{
+			return;
+		}
+		if (npc.isDead())
+		{
+			onNpcDeath(npc);
+		}
+		engagedNpcs.remove(npc.getIndex());
+		countedKills.remove(npc.getIndex());
+	}
+
+	public synchronized void onLootReceived(String npcName, long gpValue)
+	{
+		if (state != RunState.IN_STAGE || gpValue <= 0)
+		{
+			return;
+		}
+		if (currentTask.getType() == TaskType.LOOT_VALUE && currentTask.matchesTarget(npcName))
+		{
+			long counted = activeCards.contains(Card.TREASURE_SENSE)
+				? Math.round(gpValue * TREASURE_SENSE_FACTOR)
+				: gpValue;
+			currentTask.addProgress(counted);
+			checkStageComplete();
+		}
+	}
+
+	/** Loadout changed. Evaluator has already recalculated; capture peak only mid-stage. */
+	public synchronized void onLoadoutChanged()
+	{
+		if (state == RunState.IN_STAGE)
+		{
+			loadoutEvaluator.capturePeak();
+		}
+		notifyChange(false);
+	}
+
+	// =====================================================================================
+	// Dev tools (testing only; disabled in leaderboard runs)
+	// =====================================================================================
+
+	private boolean devToolsAllowed()
+	{
+		return state == RunState.IN_STAGE && !rules.isRanked();
+	}
+
+	/** Add a fraction (0-1) of the current task's target as progress. */
+	public synchronized void debugAddProgress(double fraction)
+	{
+		if (!devToolsAllowed())
+		{
+			return;
+		}
+		currentTask.addProgress(Math.max(1, Math.round(currentTask.getTarget() * fraction)));
+		checkStageComplete();
+	}
+
+	/** Instantly finish the current task (scored normally, including time bonus). */
+	public synchronized void debugCompleteStage()
+	{
+		if (!devToolsAllowed())
+		{
+			return;
+		}
+		currentTask.addProgress(currentTask.getTarget());
+		checkStageComplete();
+	}
+
+	/** Set the stage timer, e.g. to 10s to watch the red countdown and timeout. */
+	public synchronized void debugSetSecondsRemaining(int seconds)
+	{
+		if (!devToolsAllowed())
+		{
+			return;
+		}
+		stageTicksRemaining = Math.max(1, (int) Math.ceil(seconds / SECONDS_PER_TICK));
+		notifyChange(false);
+	}
+
+	/** Behaves exactly like the local player dying (consumes Second Wind if owned). */
+	public synchronized void debugSimulateDeath()
+	{
+		if (devToolsAllowed())
+		{
+			onLocalPlayerDeath();
+		}
+	}
+
+	// =====================================================================================
+	// Internals
+	// =====================================================================================
+
+	private void enterChoosingPath()
+	{
+		state = RunState.CHOOSING_PATH;
+		prepStartedAtNanos = System.nanoTime();
+	}
+
+	/** Real seconds spent in the current CHOOSING_PATH (rerolls don't reset it). */
+	private int prepElapsedSeconds()
+	{
+		if (state != RunState.CHOOSING_PATH)
+		{
+			return 0;
+		}
+		return (int) ((System.nanoTime() - prepStartedAtNanos) / 1_000_000_000L);
+	}
+
+	private int computePrepDebtSeconds()
+	{
+		if (!rules.isPrepPenaltyEnabled())
+		{
+			return 0;
+		}
+		int overtime = Math.max(0, prepElapsedSeconds() - rules.getPrepGraceSeconds());
+		int debt = (int) ((long) overtime * rules.getPrepPenaltyPercent() / 100);
+		return Math.min(rules.getPrepPenaltyCapSeconds(), debt);
+	}
+
+	private boolean isPrepDebtCapped()
+	{
+		return rules.isPrepPenaltyEnabled() && computePrepDebtSeconds() >= rules.getPrepPenaltyCapSeconds();
+	}
+
+	/** Max prep debt reached: pick the SAFE choice (or the first one) for the player. */
+	private void autoPickSafePath()
+	{
+		int pick = 0;
+		for (int i = 0; i < pathChoices.size(); i++)
+		{
+			if (pathChoices.get(i).getRisk() == TaskRisk.SAFE)
+			{
+				pick = i;
+				break;
+			}
+		}
+		announcer.accept("Max prep debt reached - the safe path was chosen for you.");
+		choosePath(pick);
+	}
+
+	private void checkStageComplete()
+	{
+		if (currentTask != null && currentTask.isComplete())
+		{
+			completeStage();
+		}
+		else
+		{
+			notifyChange(false);
+		}
+	}
+
+	/** IN_STAGE -> DRAFTING. Locks the peak-loadout multiplier for this stage. */
+	private void completeStage()
+	{
+		loadoutEvaluator.recalculate();
+		loadoutEvaluator.capturePeak();
+		lastLockedTier = loadoutEvaluator.getPeakTier();
+
+		int secondsLeft = (int) Math.floor(stageTicksRemaining * SECONDS_PER_TICK);
+		int timeBonus = secondsLeft; // 1 point per second left
+		double multiplier = lastLockedTier.getMultiplier() + curseBonus;
+		long score = Math.round((currentTask.getPoints() + timeBonus) * multiplier);
+
+		results.add(new StageResult(stage, currentTask.getId(), currentTask.getName(), currentTask.getRisk(),
+			currentTask.getTier(), currentTask.getPoints(), timeBonus, lastPrepDebtSeconds, lastLockedTier,
+			curseBonus, multiplier, score));
+		totalScore += score;
+
+		draftChoices = drawCards();
+		state = RunState.DRAFTING;
+		statusMessage = String.format("Stage %d cleared! +%,d pts (%.1fx).", stage, score, multiplier);
+		announcer.accept(statusMessage);
+		notifyChange(true);
+	}
+
+	private void gameOver(String reason)
+	{
+		state = RunState.GAME_OVER;
+		gameOverReason = reason;
+		stageTicksRemaining = 0;
+		pathChoices = Collections.emptyList();
+		draftChoices = Collections.emptyList();
+		statusMessage = reason;
+
+		lastRecord = RunRecord.builder()
+			.endedAtMillis(System.currentTimeMillis())
+			.ranked(rules.isRanked())
+			.rulesetVersion(RunRules.RANKED_RULESET_VERSION)
+			.weekId(weekId)
+			.seedLabel(WeeklySeed.label(runSeed))
+			.bracket(bracket)
+			.playerName(playerName)
+			.stagesCleared(results.size())
+			.score(totalScore)
+			.peakLoadoutValue(loadoutEvaluator.getPeakValue())
+			.peakTier(loadoutEvaluator.getPeakTier())
+			.endReason(reason)
+			.cards(activeCards.stream().map(Card::getDisplayName).collect(Collectors.toList()))
+			.stages(new ArrayList<>(results))
+			.build();
+		lastRecordWasBest = runHistory.add(lastRecord);
+
+		announcer.accept(String.format("GAME OVER - %s Final score: %,d (%d stage(s) cleared).%s",
+			reason, totalScore, results.size(), lastRecordWasBest ? " New personal best!" : ""));
+		notifyChange(true);
+	}
+
+	/** Client thread: requirement checks read skills and quest states. */
+	private void generatePathChoices(Set<String> excludeIds)
+	{
+		// Leaderboard runs use the fixed ranked list (same for everyone in the bracket);
+		// casual runs use everything the player personally qualifies for.
+		Predicate<StageTask> eligible = rules.isRanked()
+			? StageTask::isRankedEligible
+			: t -> t.getRequirements().isMet(client);
+		Random random = new Random(WeeklySeed.derive(runSeed, "path", stage, rerollsThisStage));
+		pathChoices = TaskPool.generateChoices(bracket, stage, random, excludeIds, eligible);
+	}
+
+	/**
+	 * Shuffle the full card list with this stage's sub-seed, then take the first 3 the player can still draft.
+	 * Shuffling the full list (not just eligible cards) keeps offers aligned between players on the same seed.
+	 */
+	private List<Card> drawCards()
+	{
+		List<Card> order = new ArrayList<>(Arrays.asList(Card.values()));
+		Collections.shuffle(order, new Random(WeeklySeed.derive(runSeed, "cards", stage, 0)));
+		List<Card> picks = new ArrayList<>(DRAFT_SIZE);
+		for (Card c : order)
+		{
+			if (c.isStackable() || !activeCards.contains(c))
+			{
+				picks.add(c);
+				if (picks.size() == DRAFT_SIZE)
+				{
+					break;
+				}
+			}
+		}
+		return picks;
+	}
+
+	private int computeStageSeconds(StageTask task)
+	{
+		int base = rules.getBaseStageSeconds() - (stage - 1) * rules.getSecondsLostPerStage();
+		base = Math.max(rules.getMinimumStageSeconds(), base);
+		int total = base + chronoBonusSeconds - timePenaltySeconds + task.getTimeModifierSeconds();
+		return Math.max(ABSOLUTE_MIN_STAGE_SECONDS, total);
+	}
+
+	/** Preview of the time limit the given choice would get, before prep debt (for the panel). */
+	public synchronized int previewStageSeconds(StageTask task)
+	{
+		return computeStageSeconds(task);
+	}
+
+	private void resetFields()
+	{
+		bracket = null;
+		stage = 0;
+		rerollsThisStage = 0;
+		totalScore = 0;
+		pathChoices = Collections.emptyList();
+		currentTask = null;
+		draftChoices = Collections.emptyList();
+		activeCards.clear();
+		results.clear();
+		secondWindCharges = 0;
+		rerollTokens = 0;
+		chronoBonusSeconds = 0;
+		timePenaltySeconds = 0;
+		curseBonus = 0;
+		stageTicksRemaining = 0;
+		stageTicksTotal = 0;
+		lastLockedTier = null;
+		gameOverReason = null;
+		statusMessage = null;
+		prepStartedAtNanos = 0;
+		lastPrepDebtSeconds = 0;
+		lastRecord = null;
+		lastRecordWasBest = false;
+		weekId = null;
+		playerName = null;
+		engagedNpcs.clear();
+		countedKills.clear();
+		rules = RunRules.fromConfig(config);
+		loadoutEvaluator.setForceGearOnly(null);
+	}
+
+	private void notifyChange(boolean structural)
+	{
+		if (structural)
+		{
+			structureVersion++;
+		}
+		changeListener.run();
+	}
+
+	public static String formatTime(int totalSeconds)
+	{
+		int s = Math.max(0, totalSeconds);
+		return String.format("%02d:%02d", s / 60, s % 60);
+	}
+
+	// =====================================================================================
+	// Read-only accessors (any thread)
+	// =====================================================================================
+
+	public synchronized RunState getState()
+	{
+		return state;
+	}
+
+	public synchronized Bracket getBracket()
+	{
+		return bracket;
+	}
+
+	public synchronized int getStage()
+	{
+		return stage;
+	}
+
+	public synchronized long getTotalScore()
+	{
+		return totalScore;
+	}
+
+	public synchronized List<StageTask> getPathChoices()
+	{
+		return new ArrayList<>(pathChoices);
+	}
+
+	public synchronized StageTask getCurrentTask()
+	{
+		return currentTask;
+	}
+
+	/** Thread-safe snapshot of the current task's progress text. */
+	public synchronized String getCurrentProgressText()
+	{
+		return currentTask == null ? "" : currentTask.describeProgress();
+	}
+
+	public synchronized double getCurrentProgressFraction()
+	{
+		return currentTask == null ? 0 : currentTask.getProgressFraction();
+	}
+
+	public synchronized List<Card> getDraftChoices()
+	{
+		return new ArrayList<>(draftChoices);
+	}
+
+	public synchronized List<Card> getActiveCards()
+	{
+		return new ArrayList<>(activeCards);
+	}
+
+	public synchronized List<StageResult> getResults()
+	{
+		return new ArrayList<>(results);
+	}
+
+	public synchronized int getSecondWindCharges()
+	{
+		return secondWindCharges;
+	}
+
+	public synchronized int getRerollTokens()
+	{
+		return rerollTokens;
+	}
+
+	public synchronized double getCurseBonus()
+	{
+		return curseBonus;
+	}
+
+	public synchronized int getSecondsRemaining()
+	{
+		return (int) Math.ceil(stageTicksRemaining * SECONDS_PER_TICK);
+	}
+
+	public synchronized int getStageSecondsTotal()
+	{
+		return (int) Math.ceil(stageTicksTotal * SECONDS_PER_TICK);
+	}
+
+	public synchronized LoadoutTier getLastLockedTier()
+	{
+		return lastLockedTier;
+	}
+
+	public synchronized String getGameOverReason()
+	{
+		return gameOverReason;
+	}
+
+	public synchronized String getStatusMessage()
+	{
+		return statusMessage;
+	}
+
+	/** True if the current (or just-finished) run is a leaderboard run. */
+	public synchronized boolean isRanked()
+	{
+		return rules.isRanked();
+	}
+
+	public synchronized String getWeekId()
+	{
+		return weekId;
+	}
+
+	public synchronized RunRecord getLastRecord()
+	{
+		return lastRecord;
+	}
+
+	public synchronized boolean isLastRecordBest()
+	{
+		return lastRecordWasBest;
+	}
+
+	/** Free prep seconds left while CHOOSING_PATH (0 once overtime starts). */
+	public synchronized int getPrepFreeSecondsLeft()
+	{
+		return Math.max(0, rules.getPrepGraceSeconds() - prepElapsedSeconds());
+	}
+
+	/** Stage seconds the next stage would lose if a path were chosen right now. */
+	public synchronized int getPrepDebtSeconds()
+	{
+		return computePrepDebtSeconds();
+	}
+
+	public synchronized boolean isPrepPenaltyEnabled()
+	{
+		return rules.isPrepPenaltyEnabled();
+	}
+
+	/** Prep debt applied to the current/last stage. */
+	public synchronized int getLastPrepDebtSeconds()
+	{
+		return lastPrepDebtSeconds;
+	}
+
+	public synchronized int getStructureVersion()
+	{
+		return structureVersion;
+	}
+
+	/**
+	 * The tier that currently applies: live loadout in IDLE / CHOOSING_PATH / GAME_OVER (preview),
+	 * run peak while IN_STAGE / DRAFTING (what will be / was locked).
+	 */
+	public synchronized LoadoutTier getEffectiveTier()
+	{
+		if (state == RunState.IN_STAGE || state == RunState.DRAFTING)
+		{
+			return loadoutEvaluator.getPeakTier();
+		}
+		return loadoutEvaluator.getCurrentTier();
+	}
+
+	public synchronized double getEffectiveMultiplier()
+	{
+		return getEffectiveTier().getMultiplier() + curseBonus;
+	}
+}

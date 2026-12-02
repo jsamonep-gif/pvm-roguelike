@@ -1,0 +1,338 @@
+package com.pvmroguelike;
+
+import com.pvmroguelike.model.LoadoutTier;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
+import javax.inject.Inject;
+import javax.inject.Singleton;
+import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Client;
+import net.runelite.api.Item;
+import net.runelite.api.ItemComposition;
+import net.runelite.api.ItemContainer;
+import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.ItemID;
+import net.runelite.client.game.ItemManager;
+
+/**
+ * Values the player's loadout (equipment + non-consumable inventory) and tracks the run's peak.
+ *
+ * All {@link #recalculate()} calls MUST happen on the client thread (ItemComposition lookups).
+ * Getters are safe from any thread.
+ */
+@Slf4j
+@Singleton
+public class LoadoutEvaluator
+{
+	/** Item container ids. */
+	public static final int INVENTORY_CONTAINER_ID = InventoryID.INV;
+	public static final int EQUIPMENT_CONTAINER_ID = InventoryID.WORN;
+
+
+	/** Charged teleport jewellery / potions, e.g. "Ring of dueling(8)", "Prayer potion(4)". */
+	private static final Pattern CHARGED_SUFFIX = Pattern.compile(".*\\(\\d+\\)$");
+
+	/**
+	 * Hardcoded GP "effort value" for high-impact untradeables (otherwise valued at 0).
+	 * IDs use RuneLite's gameval ItemID names (Jagex's internal names, so some look unusual).
+	 * {@link #UNTRADEABLE_NAME_OVERRIDES} is a name-based safety net for variants / ID drift.
+	 */
+	public static final Map<Integer, Long> UNTRADEABLE_OVERRIDES;
+
+	/** Name-prefix fallback (lower-case). Checked only if the ID isn't in {@link #UNTRADEABLE_OVERRIDES}. */
+	private static final Map<String, Long> UNTRADEABLE_NAME_OVERRIDES;
+
+	static
+	{
+		Map<Integer, Long> m = new HashMap<>();
+		// Capes
+		m.put(ItemID.TZHAAR_CAPE_FIRE, 750_000L);       // Fire cape
+		m.put(ItemID.INFERNAL_CAPE, 25_000_000L);   // Infernal cape
+		m.put(ItemID.MA2_SARADOMIN_CAPE, 1_000_000L);    // Imbued saradomin cape
+		m.put(ItemID.MA2_GUTHIX_CAPE, 1_000_000L);    // Imbued guthix cape
+		m.put(ItemID.MA2_ZAMORAK_CAPE, 1_000_000L);    // Imbued zamorak cape
+		m.put(ItemID.ANMA_50_REWARD, 200_000L);      // Ava's accumulator
+		m.put(ItemID.AVAS_ASSEMBLER, 2_000_000L);    // Ava's assembler
+		// Body / hands
+		m.put(ItemID.BARBASSAULT_PENANCE_FIGHTER_TORSO, 1_500_000L);    // Fighter torso
+		m.put(ItemID.HUNDRED_GAUNTLETS_LEVEL_10, 1_000_000L);     // Barrows gloves
+		// Defenders
+		m.put(ItemID.RUNE_PARRYINGDAGGER, 50_000L);        // Rune defender
+		m.put(ItemID.DRAGON_PARRYINGDAGGER, 2_000_000L);    // Dragon defender
+		m.put(ItemID.INFERNAL_DEFENDER, 20_000_000L);   // Avernic defender
+		// Void
+		m.put(ItemID.PEST_VOID_KNIGHT_TOP, 500_000L);       // Void knight top
+		m.put(ItemID.PEST_VOID_KNIGHT_ROBES, 500_000L);       // Void knight robe
+		m.put(ItemID.PEST_VOID_KNIGHT_GLOVES, 300_000L);       // Void knight gloves
+		m.put(ItemID.GAME_PEST_MAGE_HELM, 500_000L);      // Void mage helm
+		m.put(ItemID.GAME_PEST_ARCHER_HELM, 500_000L);      // Void ranger helm
+		m.put(ItemID.GAME_PEST_MELEE_HELM, 500_000L);      // Void melee helm
+		m.put(ItemID.ELITE_VOID_KNIGHT_TOP, 750_000L);      // Elite void top
+		m.put(ItemID.ELITE_VOID_KNIGHT_ROBES, 750_000L);      // Elite void robe
+		// Crystal / Bowfa
+		m.put(ItemID.CRYSTAL_HELMET, 3_000_000L);    // Crystal helm
+		m.put(ItemID.CRYSTAL_CHESTPLATE, 9_000_000L);    // Crystal body
+		m.put(ItemID.CRYSTAL_PLATELEGS, 6_000_000L);    // Crystal legs
+		m.put(ItemID.BOW_OF_FAERDHINEN, 30_000_000L);   // Bow of faerdhinen
+		m.put(ItemID.BOW_OF_FAERDHINEN_INFINITE, 30_000_000L);   // Bow of faerdhinen (c)
+		UNTRADEABLE_OVERRIDES = Collections.unmodifiableMap(m);
+
+		Map<String, Long> n = new LinkedHashMap<>();
+		n.put("infernal cape", 25_000_000L);
+		n.put("fire cape", 750_000L);
+		n.put("imbued saradomin cape", 1_000_000L);
+		n.put("imbued guthix cape", 1_000_000L);
+		n.put("imbued zamorak cape", 1_000_000L);
+		n.put("ava's assembler", 2_000_000L);
+		n.put("ava's accumulator", 200_000L);
+		n.put("fighter torso", 1_500_000L);
+		n.put("barrows gloves", 1_000_000L);
+		n.put("avernic defender", 20_000_000L);
+		n.put("dragon defender", 2_000_000L);
+		n.put("rune defender", 50_000L);
+		n.put("elite void", 750_000L);
+		n.put("void knight gloves", 300_000L);
+		n.put("void knight", 500_000L);
+		n.put("void mage helm", 500_000L);
+		n.put("void ranger helm", 500_000L);
+		n.put("void melee helm", 500_000L);
+		n.put("crystal helm", 3_000_000L);
+		n.put("crystal body", 9_000_000L);
+		n.put("crystal legs", 6_000_000L);
+		n.put("bow of faerdhinen", 30_000_000L);
+		UNTRADEABLE_NAME_OVERRIDES = Collections.unmodifiableMap(n);
+	}
+
+	private final Client client;
+	private final ItemManager itemManager;
+	private final RoguelikeConfig config;
+
+	private volatile long currentValue;
+	private volatile long peakValue;
+	/** Set by RunManager from the run's rules (ranked runs force gear-only). Null = use the config setting. */
+	private volatile Boolean forceGearOnly;
+
+	@Inject
+	public LoadoutEvaluator(Client client, ItemManager itemManager, RoguelikeConfig config)
+	{
+		this.client = client;
+		this.itemManager = itemManager;
+		this.config = config;
+	}
+
+	/**
+	 * Re-sum equipment + inventory. Client thread only.
+	 *
+	 * @return the new current value
+	 */
+	public long recalculate()
+	{
+		long total = 0;
+
+		ItemContainer equipment = client.getItemContainer(EQUIPMENT_CONTAINER_ID);
+		if (equipment != null)
+		{
+			for (Item item : equipment.getItems())
+			{
+				total += valueOf(item, false);
+			}
+		}
+
+		ItemContainer inventory = client.getItemContainer(INVENTORY_CONTAINER_ID);
+		if (inventory != null)
+		{
+			for (Item item : inventory.getItems())
+			{
+				total += valueOf(item, true);
+			}
+		}
+
+		currentValue = total;
+		return total;
+	}
+
+	/** Override the "Inventory: gear only" setting for the current run, or null to follow the config. */
+	public void setForceGearOnly(Boolean gearOnly)
+	{
+		this.forceGearOnly = gearOnly;
+	}
+
+	private boolean gearOnly()
+	{
+		Boolean forced = forceGearOnly;
+		return forced != null ? forced : config.inventoryGearOnly();
+	}
+
+	/** Raise the peak if the current value exceeds it. Call only while IN_STAGE. */
+	public void capturePeak()
+	{
+		if (currentValue > peakValue)
+		{
+			peakValue = currentValue;
+		}
+	}
+
+	/** Start a new run: the peak begins at zero and is captured from the first IN_STAGE update. */
+	public void resetPeak()
+	{
+		peakValue = 0;
+	}
+
+	public long getCurrentValue()
+	{
+		return currentValue;
+	}
+
+	public long getPeakValue()
+	{
+		return peakValue;
+	}
+
+	public LoadoutTier getCurrentTier()
+	{
+		return LoadoutTier.forValue(currentValue);
+	}
+
+	public LoadoutTier getPeakTier()
+	{
+		return LoadoutTier.forValue(peakValue);
+	}
+
+	// ------------------------------------------------------------------ internals
+
+	private long valueOf(Item item, boolean fromInventory)
+	{
+		int rawId = item.getId();
+		int qty = item.getQuantity();
+		if (rawId <= 0 || qty <= 0 || rawId == ItemID.COINS || rawId == ItemID.PLATINUM)
+		{
+			return 0;
+		}
+
+		ItemComposition comp = itemManager.getItemComposition(rawId);
+		if (comp.getPlaceholderTemplateId() != -1)
+		{
+			return 0;
+		}
+
+		if (fromInventory)
+		{
+			// Noted items are loot/supplies, not gear.
+			if (comp.getNote() != -1)
+			{
+				return 0;
+			}
+			if (isConsumable(comp))
+			{
+				return 0;
+			}
+			if (gearOnly() && !isEquipable(comp) && !hasOverride(rawId, comp.getName()))
+			{
+				return 0;
+			}
+		}
+
+		int id = itemManager.canonicalize(rawId);
+		long unit = overrideValue(id, comp.getName());
+		if (unit < 0)
+		{
+			unit = itemManager.getItemPrice(id);
+		}
+		return unit * (long) qty;
+	}
+
+	/** Food, potions, runes, teleport tabs/scrolls and charged teleport jewellery. */
+	static boolean isConsumable(ItemComposition comp)
+	{
+		String name = comp.getName() == null ? "" : comp.getName().toLowerCase(Locale.ROOT);
+		String[] actions = comp.getInventoryActions();
+
+		boolean rub = false;
+		if (actions != null)
+		{
+			for (String a : actions)
+			{
+				if (a == null)
+				{
+					continue;
+				}
+				switch (a.toLowerCase(Locale.ROOT))
+				{
+					case "eat":
+					case "drink":
+					case "break": // teleport tablets
+						return true;
+					case "rub":
+						rub = true;
+						break;
+					default:
+						break;
+				}
+			}
+		}
+
+		if (name.endsWith(" rune"))
+		{
+			return true;
+		}
+		if (name.contains("teleport"))
+		{
+			return true;
+		}
+		// Charged jewellery used for teleports: Ring of dueling(8), Games necklace(8), Amulet of glory(4)...
+		return rub && CHARGED_SUFFIX.matcher(name).matches();
+	}
+
+	private static boolean isEquipable(ItemComposition comp)
+	{
+		String[] actions = comp.getInventoryActions();
+		if (actions == null)
+		{
+			return false;
+		}
+		for (String a : actions)
+		{
+			if (a == null)
+			{
+				continue;
+			}
+			String l = a.toLowerCase(Locale.ROOT);
+			if (l.equals("wear") || l.equals("wield") || l.equals("equip"))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasOverride(int id, String name)
+	{
+		return overrideValue(id, name) >= 0;
+	}
+
+	/** @return override GP value, or -1 if none applies. */
+	private static long overrideValue(int id, String name)
+	{
+		Long byId = UNTRADEABLE_OVERRIDES.get(id);
+		if (byId != null)
+		{
+			return byId;
+		}
+		if (name != null)
+		{
+			String lower = name.toLowerCase(Locale.ROOT);
+			for (Map.Entry<String, Long> e : UNTRADEABLE_NAME_OVERRIDES.entrySet())
+			{
+				if (lower.startsWith(e.getKey()))
+				{
+					return e.getValue();
+				}
+			}
+		}
+		return -1;
+	}
+}

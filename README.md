@@ -10,7 +10,8 @@ multiplier, so a rag setup that goes deep can beat a max setup.
    - **Initiate**: Combat under 85 or Slayer under 55
    - **Veteran**: Combat 85-110 and Slayer 55-84
    - **Grandmaster**: Combat 111+ and Slayer 85+
-2. **Choose a path**: one **Safe** task and one **Risky** task (more points, harder). You're only offered
+2. **Choose a path** from three: a **Safe** task, a **Risky** task (more points, harder) and a **Wildcard**
+   that can be either, usually a different kind of task. You're only offered
    tasks you have the Slayer level and quests for.
 3. **Clear the stage** before the timer runs out. Tasks are kill counts, damage dealt, or loot value.
 4. **Draft a card**: pick 1 of 3 Boons or Curses, then choose your next path.
@@ -39,13 +40,15 @@ doesn't help.
 | Peak loadout | Multiplier |
 |---|---|
 | Under 500K | 2.0x Rag Setup |
-| 500K - 5M | 1.5x Budget |
-| 5M - 50M | 1.2x Mid-Game |
-| 50M+ | 1.0x Unrestricted |
+| 500K - 5M | 1.6x Budget |
+| 5M - 25M | 1.35x Mid-Game |
+| 25M - 125M | 1.15x High-End |
+| 125M+ | 1.0x Unrestricted |
 
 Food, potions, runes, teleports, coins and noted items don't count. Key untradeables (Fire cape, Infernal
-cape, defenders, Void, Barrows gloves, crystal armour, Bow of faerdhinen and more) have set values so they
-aren't treated as free.
+cape, defenders, Void, Barrows gloves and more) have set values so they
+aren't treated as free. Crystal armour, the Bow of faerdhinen and the Blade of saeldor are valued at the
+live GE price of the seeds they're made from.
 
 ## Cards
 

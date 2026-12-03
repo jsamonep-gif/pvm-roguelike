@@ -46,8 +46,22 @@ public class LoadoutEvaluator
 	/** Name-prefix fallback (lower-case). Checked only if the ID isn't in {@link #UNTRADEABLE_OVERRIDES}. */
 	private static final Map<String, Long> UNTRADEABLE_NAME_OVERRIDES;
 
+	/**
+	 * Untradeable crystal gear priced from the tradeable seeds it is made from, keyed by lower-case name
+	 * prefix (covers clan-coloured and inactive variants): {seed item ID, seeds used}.
+	 */
+	private static final Map<String, int[]> SEED_RECIPES;
+
 	static
 	{
+		Map<String, int[]> s = new LinkedHashMap<>();
+		s.put("bow of faerdhinen", new int[]{ItemID.PRIF_WEAPON_SEED_ENHANCED, 1});
+		s.put("blade of saeldor", new int[]{ItemID.PRIF_WEAPON_SEED_ENHANCED, 1});
+		s.put("crystal helm", new int[]{ItemID.PRIF_ARMOUR_SEED, 1});
+		s.put("crystal body", new int[]{ItemID.PRIF_ARMOUR_SEED, 3});
+		s.put("crystal legs", new int[]{ItemID.PRIF_ARMOUR_SEED, 2});
+		SEED_RECIPES = Collections.unmodifiableMap(s);
+
 		Map<Integer, Long> m = new HashMap<>();
 		// Capes
 		m.put(ItemID.TZHAAR_CAPE_FIRE, 750_000L);       // Fire cape
@@ -73,7 +87,7 @@ public class LoadoutEvaluator
 		m.put(ItemID.GAME_PEST_MELEE_HELM, 500_000L);      // Void melee helm
 		m.put(ItemID.ELITE_VOID_KNIGHT_TOP, 750_000L);      // Elite void top
 		m.put(ItemID.ELITE_VOID_KNIGHT_ROBES, 750_000L);      // Elite void robe
-		// Crystal / Bowfa
+		// Crystal / Bowfa: fallbacks only; normally priced live from seeds (SEED_RECIPES)
 		m.put(ItemID.CRYSTAL_HELMET, 3_000_000L);    // Crystal helm
 		m.put(ItemID.CRYSTAL_CHESTPLATE, 9_000_000L);    // Crystal body
 		m.put(ItemID.CRYSTAL_PLATELEGS, 6_000_000L);    // Crystal legs
@@ -237,7 +251,11 @@ public class LoadoutEvaluator
 		}
 
 		int id = itemManager.canonicalize(rawId);
-		long unit = overrideValue(id, comp.getName());
+		long unit = seedValue(comp.getName());
+		if (unit <= 0)
+		{
+			unit = overrideValue(id, comp.getName());
+		}
 		if (unit < 0)
 		{
 			unit = itemManager.getItemPrice(id);
@@ -312,6 +330,28 @@ public class LoadoutEvaluator
 	private static boolean hasOverride(int id, String name)
 	{
 		return overrideValue(id, name) >= 0;
+	}
+
+	/**
+	 * Live value of untradeable crystal gear, from the GE price of the tradeable seeds it is made from.
+	 * Returns 0 if the item isn't seed-made or the price isn't known (the fixed override is used instead).
+	 */
+	private long seedValue(String name)
+	{
+		if (name == null)
+		{
+			return 0;
+		}
+		String lower = name.toLowerCase(Locale.ROOT);
+		for (Map.Entry<String, int[]> e : SEED_RECIPES.entrySet())
+		{
+			if (lower.startsWith(e.getKey()))
+			{
+				int[] recipe = e.getValue();
+				return (long) itemManager.getItemPrice(recipe[0]) * recipe[1];
+			}
+		}
+		return 0;
 	}
 
 	/** @return override GP value, or -1 if none applies. */

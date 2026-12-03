@@ -11,7 +11,6 @@ import java.util.Random;
 import java.util.Set;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 public class TaskPoolTest
@@ -82,7 +81,7 @@ public class TaskPoolTest
 	}
 
 	@Test
-	public void offersAreOneSafeOneRiskyAndUnlocked()
+	public void offersAreSafeRiskyWildcardAndUnlocked()
 	{
 		Random random = new Random(42);
 		for (Bracket b : Bracket.values())
@@ -92,8 +91,8 @@ public class TaskPoolTest
 				// Worst case: a player who meets no requirements at all.
 				List<StageTask> offer = TaskPool.generateChoices(b, stage, random, Collections.emptySet(),
 					t -> t.getRequirements().isEmpty());
-				assertEquals(2, offer.size());
-				assertNotEquals(offer.get(0).getId(), offer.get(1).getId());
+				assertEquals(TaskPool.CHOICE_COUNT, offer.size());
+				assertEquals(offer.size(), offer.stream().map(StageTask::getId).distinct().count());
 				assertEquals(TaskRisk.SAFE, offer.get(0).getRisk());
 				assertEquals(TaskRisk.RISKY, offer.get(1).getRisk());
 				for (StageTask t : offer)

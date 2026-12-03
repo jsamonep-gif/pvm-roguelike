@@ -154,7 +154,7 @@ public class RoguelikePanel extends PluginPanel
 		boolean peakMode = state == RunState.IN_STAGE || state == RunState.DRAFTING;
 		long gp = peakMode ? loadoutEvaluator.getPeakValue() : loadoutEvaluator.getCurrentValue();
 		loadoutValue.setText((peakMode ? "Peak " : "Live ") + StageTask.shortGp(gp) + " gp");
-		tierValue.setText(String.format("%s (%.1fx total)", tier.badge(), runManager.getEffectiveMultiplier()));
+		tierValue.setText(String.format("%s (%.2fx total)", tier.badge(), runManager.getEffectiveMultiplier()));
 		tierValue.setForeground(tier.getColor());
 
 		cardsLabel.setText(html(formatCards(runManager.getActiveCards())));
@@ -254,8 +254,9 @@ public class RoguelikePanel extends PluginPanel
 			final int idx = i;
 			StageTask t = choices.get(i);
 			Color riskColor = t.getRisk() == TaskRisk.RISKY ? RISKY_COLOR : SAFE_COLOR;
+			String risk = (i == 2 ? "Wildcard: " : "") + t.getRisk().getDisplayName();
 			String text = String.format("<b>%s</b> <font color='%s'>[%s &middot; %s]</font><br>%s<br>%d pts base &middot; %s",
-				escape(t.getName()), hex(riskColor), t.getRisk().getDisplayName(), t.getTier().getDisplayName(),
+				escape(t.getName()), hex(riskColor), risk, t.getTier().getDisplayName(),
 				escape(t.describeObjective()), t.getPoints(),
 				RunManager.formatTime(runManager.previewStageSeconds(t)));
 			actionArea.add(button(html(text), () -> runManager.choosePath(idx)));
@@ -391,7 +392,7 @@ public class RoguelikePanel extends PluginPanel
 			runManager.getTotalScore(), results.size(), StageTask.shortGp(loadoutEvaluator.getPeakValue())));
 		for (StageResult r : results)
 		{
-			sb.append(String.format("S%d %s: %,d (%.1fx)<br>", r.getStage(), escape(r.getTaskName()),
+			sb.append(String.format("S%d %s: %,d (%.2fx)<br>", r.getStage(), escape(r.getTaskName()),
 				r.getScore(), r.getTotalMultiplier()));
 		}
 		actionArea.add(wrapText(sb.toString(), false));

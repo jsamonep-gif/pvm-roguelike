@@ -567,7 +567,7 @@ public class RunManager
 
 		draftChoices = drawCards();
 		state = RunState.DRAFTING;
-		statusMessage = String.format("Stage %d cleared! +%,d pts (%.1fx).", stage, score, multiplier);
+		statusMessage = String.format("Stage %d cleared! +%,d pts (%.2fx).", stage, score, multiplier);
 		announcer.accept(statusMessage);
 		notifyChange(true);
 	}

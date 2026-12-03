@@ -58,7 +58,7 @@ public final class RunSummary
 		{
 			for (StageResult s : r.getStages())
 			{
-				sb.append(String.format(Locale.US, "S%-2d %-16s %-6s %6s pts  %.1fx  %s left%s%n",
+				sb.append(String.format(Locale.US, "S%-2d %-16s %-6s %6s pts  %.2fx  %s left%s%n",
 					s.getStage(),
 					s.getTaskId(),
 					s.getRisk() == null ? "" : s.getRisk().getDisplayName(),

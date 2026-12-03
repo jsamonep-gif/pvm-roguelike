@@ -97,7 +97,7 @@ public class RoguelikeOverlay extends OverlayPanel
 		panelComponent.getChildren().add(LineComponent.builder()
 			.left(label + " " + tier.getDisplayName())
 			.leftColor(tier.getColor())
-			.right(String.format("%.1fx", runManager.getEffectiveMultiplier()))
+			.right(String.format("%.2fx", runManager.getEffectiveMultiplier()))
 			.rightColor(tier.getColor())
 			.build());
 

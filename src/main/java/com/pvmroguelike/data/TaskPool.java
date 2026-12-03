@@ -42,6 +42,8 @@ public final class TaskPool
 {
 	/** Chance the RISKY option comes from the newest unlocked tier (otherwise any unlocked tier). */
 	private static final double RISKY_NEWEST_TIER_CHANCE = 0.75;
+	/** Path options per stage: Safe, Risky and a wildcard. */
+	public static final int CHOICE_COUNT = 3;
 
 	private static final TaskRequirements NONE = TaskRequirements.NONE;
 	private static final String[] WILDY_BOSSES = {
@@ -90,7 +92,7 @@ public final class TaskPool
 				"Hill Giant", "Moss giant"),
 			kill("INI_E_CRAWLERS", TaskTier.EARLY, TaskRisk.SAFE, "Creepy Crawlies", "Cave crawlers", 15, 100, 0,
 				TaskRequirements.slayer(10), "Cave crawler"),
-			dmg("INI_E_DAMAGE", TaskTier.EARLY, TaskRisk.SAFE, "Warm-Up Bout", 1_500, 90),
+			dmg("INI_E_DAMAGE", TaskTier.EARLY, TaskRisk.SAFE, "Warm-Up Bout", 500, 90),
 			kill("INI_E_SCURRIUS", TaskTier.EARLY, TaskRisk.RISKY, "Sewer King", "Scurrius", 2, 200, 60, NONE,
 				"Scurrius"),
 			kill("INI_E_LESSER", TaskTier.EARLY, TaskRisk.RISKY, "Imp Season", "Lesser demons", 10, 190, 0, NONE,
@@ -101,7 +103,7 @@ public final class TaskPool
 				TaskRequirements.slayer(50), "Bloodveld", "Mutated Bloodveld"),
 			kill("INI_M_HELLHOUND", TaskTier.MID, TaskRisk.SAFE, "Hound Hunt", "Hellhounds", 12, 150, 0, NONE,
 				"Hellhound"),
-			dmg("INI_M_DAMAGE", TaskTier.MID, TaskRisk.SAFE, "Second Round", 3_000, 140),
+			dmg("INI_M_DAMAGE", TaskTier.MID, TaskRisk.SAFE, "Second Round", 800, 140),
 			kill("INI_M_MOLE", TaskTier.MID, TaskRisk.RISKY, "Burrow Breaker", "Giant Moles", 2, 280, 60, NONE,
 				"Giant Mole"),
 			kill("INI_M_BARROWS", TaskTier.MID, TaskRisk.RISKY, "Crypt Raider", "Barrows Brothers", 6, 280, 90,
@@ -113,7 +115,7 @@ public final class TaskPool
 				"Greater demon"),
 			kill("INI_L_ANKOU", TaskTier.LATE, TaskRisk.SAFE, "Restless Dead", "Ankou", 15, 190, 0, NONE,
 				"Ankou"),
-			dmg("INI_L_DAMAGE", TaskTier.LATE, TaskRisk.SAFE, "Final Round", 3_500, 180),
+			dmg("INI_L_DAMAGE", TaskTier.LATE, TaskRisk.SAFE, "Final Round", 1_100, 180),
 			kill("INI_L_SARACHNIS", TaskTier.LATE, TaskRisk.RISKY, "Web of Lies", "Sarachnis", 2, 360, 60, NONE,
 				"Sarachnis"),
 			loot("INI_L_LOOT", TaskTier.LATE, TaskRisk.RISKY, "Treasure Seeker", 400_000, 340)
@@ -126,7 +128,7 @@ public final class TaskPool
 				"Fire giant"),
 			kill("VET_E_DUSTDEVIL", TaskTier.EARLY, TaskRisk.SAFE, "Dust Storm", "Dust devils", 25, 120, 0,
 				TaskRequirements.slayer(65), "Dust devil"),
-			dmg("VET_E_DAMAGE", TaskTier.EARLY, TaskRisk.SAFE, "Heavy Hitter", 5_000, 100),
+			dmg("VET_E_DAMAGE", TaskTier.EARLY, TaskRisk.SAFE, "Heavy Hitter", 900, 100),
 			kill("VET_E_MOLE", TaskTier.EARLY, TaskRisk.RISKY, "Mole Patrol", "Giant Moles", 4, 230, 60, NONE,
 				"Giant Mole"),
 			kill("VET_E_SARACHNIS", TaskTier.EARLY, TaskRisk.RISKY, "Web of Lies", "Sarachnis", 3, 240, 60, NONE,
@@ -137,7 +139,7 @@ public final class TaskPool
 				TaskRequirements.slayer(70), "Kurask"),
 			kill("VET_M_GARGOYLE", TaskTier.MID, TaskRisk.SAFE, "Gargoyle Smash", "Gargoyles", 20, 160, 0,
 				TaskRequirements.slayer(75), "Gargoyle"),
-			dmg("VET_M_DAMAGE", TaskTier.MID, TaskRisk.SAFE, "Heavier Hitter", 7_000, 150),
+			dmg("VET_M_DAMAGE", TaskTier.MID, TaskRisk.SAFE, "Heavier Hitter", 1_400, 150),
 			kill("VET_M_GREATER", TaskTier.MID, TaskRisk.SAFE, "Demon Hunter", "Greater demons", 15, 160, 0, NONE,
 				"Greater demon"),
 			kill("VET_M_KQ", TaskTier.MID, TaskRisk.RISKY, "Hive Queen", "Kalphite Queen", 2, 320, 90, NONE,
@@ -151,7 +153,7 @@ public final class TaskPool
 				TaskRequirements.slayer(80), "Nechryael", "Greater Nechryael"),
 			kill("VET_L_BLACKDEMON", TaskTier.LATE, TaskRisk.SAFE, "Shadow Hunt", "Black demons", 15, 200, 0, NONE,
 				"Black demon"),
-			dmg("VET_L_DAMAGE", TaskTier.LATE, TaskRisk.SAFE, "Heaviest Hitter", 8_000, 190),
+			dmg("VET_L_DAMAGE", TaskTier.LATE, TaskRisk.SAFE, "Heaviest Hitter", 1_800, 190),
 			kill("VET_L_VORKATH", TaskTier.LATE, TaskRisk.RISKY, "Dragonslayer", "Vorkath", 2, 380, 90,
 				TaskRequirements.quests(Quest.DRAGON_SLAYER_II), "Vorkath"),
 			kill("VET_L_KBD", TaskTier.LATE, TaskRisk.RISKY, "Dragon's Lair", "King Black Dragon", 3, 360, 60, NONE,
@@ -166,7 +168,7 @@ public final class TaskPool
 				TaskRequirements.slayer(85), "Abyssal demon"),
 			kill("GM_E_GARGOYLE", TaskTier.EARLY, TaskRisk.SAFE, "Gargoyle Smash", "Gargoyles", 25, 130, 0,
 				TaskRequirements.slayer(75), "Gargoyle"),
-			dmg("GM_E_DAMAGE", TaskTier.EARLY, TaskRisk.SAFE, "Relentless", 12_000, 120),
+			dmg("GM_E_DAMAGE", TaskTier.EARLY, TaskRisk.SAFE, "Relentless", 1_400, 120),
 			kill("GM_E_ZULRAH", TaskTier.EARLY, TaskRisk.RISKY, "Serpent Shrine", "Zulrah", 3, 280, 90,
 				TaskRequirements.quests(Quest.REGICIDE), "Zulrah"),
 			kill("GM_E_VORKATH", TaskTier.EARLY, TaskRisk.RISKY, "Dragonslayer", "Vorkath", 3, 280, 90,
@@ -179,7 +181,7 @@ public final class TaskPool
 				TaskRequirements.slayer(93), "Smoke devil"),
 			kill("GM_M_DRAKE", TaskTier.MID, TaskRisk.SAFE, "Drake Hunt", "Drakes", 20, 180, 0,
 				TaskRequirements.slayer(84), "Drake"),
-			dmg("GM_M_DAMAGE", TaskTier.MID, TaskRisk.SAFE, "Unrelenting", 15_000, 170),
+			dmg("GM_M_DAMAGE", TaskTier.MID, TaskRisk.SAFE, "Unrelenting", 2_000, 170),
 			kill("GM_M_MUSPAH", TaskTier.MID, TaskRisk.RISKY, "Phantom Menace", "Phantom Muspah", 2, 340, 90,
 				TaskRequirements.quests(Quest.SECRETS_OF_THE_NORTH), "Phantom Muspah"),
 			kill("GM_M_VARDORVIS", TaskTier.MID, TaskRisk.RISKY, "Blade Dancer", "Vardorvis", 2, 340, 90,
@@ -191,7 +193,7 @@ public final class TaskPool
 				TaskRequirements.slayer(90).andQuests(Quest.MOURNINGS_END_PART_II), "Dark beast"),
 			kill("GM_L_TORMENTED", TaskTier.LATE, TaskRisk.SAFE, "Torment", "Tormented Demons", 8, 240, 0,
 				TaskRequirements.quests(Quest.WHILE_GUTHIX_SLEEPS), "Tormented Demon"),
-			dmg("GM_L_DAMAGE", TaskTier.LATE, TaskRisk.SAFE, "Unstoppable", 16_000, 220),
+			dmg("GM_L_DAMAGE", TaskTier.LATE, TaskRisk.SAFE, "Unstoppable", 2_600, 220),
 			kill("GM_L_NECH", TaskTier.LATE, TaskRisk.SAFE, "Nech Burst", "Nechryael", 30, 230, 0,
 				TaskRequirements.slayer(80), "Nechryael", "Greater Nechryael"),
 			kill("GM_L_WILDY", TaskTier.LATE, TaskRisk.RISKY, "Wilderness Reign", "wilderness bosses", 4, 420, 90,
@@ -222,11 +224,12 @@ public final class TaskPool
 	}
 
 	/**
-	 * Generate 2 distinct, stage-scaled choices: one SAFE and one RISKY where possible.
+	 * Generate 3 distinct, stage-scaled choices: one SAFE, one RISKY and a wildcard of either risk.
 	 *
 	 * - Only tasks whose tier is unlocked at {@code stage} and that pass {@code eligible} are considered.
 	 * - The RISKY option usually comes from the newest unlocked tier that has an eligible risky task.
 	 * - The SAFE option is drawn from any unlocked tier, so there's always a fallback.
+	 * - The wildcard prefers a task type (kill/damage/loot) the other two do not already offer.
 	 *
 	 * @param excludeIds task IDs to avoid if possible (the previous offer, so rerolls feel fresh)
 	 * @param eligible   requirement check (client thread); use {@code t -> true} to skip
@@ -253,7 +256,7 @@ public final class TaskPool
 		List<StageTask> safe = source.stream().filter(t -> t.getRisk() == TaskRisk.SAFE).collect(Collectors.toList());
 		List<StageTask> risky = source.stream().filter(t -> t.getRisk() == TaskRisk.RISKY).collect(Collectors.toList());
 
-		List<StageTask> picks = new ArrayList<>(2);
+		List<StageTask> picks = new ArrayList<>(CHOICE_COUNT);
 		if (!safe.isEmpty() && !risky.isEmpty())
 		{
 			picks.add(safe.get(random.nextInt(safe.size())));
@@ -266,7 +269,36 @@ public final class TaskPool
 			picks.addAll(shuffled.subList(0, Math.min(2, shuffled.size())));
 		}
 
+		// Third option: a wildcard of either risk, preferring a task type not already on offer.
+		StageTask wildcard = pickWildcard(source, picks, random);
+		if (wildcard == null && source != available)
+		{
+			wildcard = pickWildcard(available, picks, random);
+		}
+		if (wildcard != null)
+		{
+			picks.add(wildcard);
+		}
+
 		return picks.stream().map(t -> t.scaledFor(stage)).collect(Collectors.toList());
+	}
+
+	private static StageTask pickWildcard(List<StageTask> source, List<StageTask> picks, Random random)
+	{
+		Set<String> taken = picks.stream().map(StageTask::getId).collect(Collectors.toSet());
+		Set<TaskType> shownTypes = picks.stream().map(StageTask::getType).collect(Collectors.toSet());
+		List<StageTask> rest = source.stream()
+			.filter(t -> !taken.contains(t.getId()))
+			.collect(Collectors.toList());
+		if (rest.isEmpty())
+		{
+			return null;
+		}
+		List<StageTask> newType = rest.stream()
+			.filter(t -> !shownTypes.contains(t.getType()))
+			.collect(Collectors.toList());
+		List<StageTask> from = newType.isEmpty() ? rest : newType;
+		return from.get(random.nextInt(from.size()));
 	}
 
 	private static StageTask pickRisky(List<StageTask> risky, Random random)

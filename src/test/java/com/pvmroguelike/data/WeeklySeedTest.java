@@ -52,7 +52,7 @@ public class WeeklySeedTest
 			List<String> first = offerIds(seed, stage);
 			List<String> second = offerIds(seed, stage);
 			assertEquals("Stage " + stage + " offers differ", first, second);
-			assertEquals(2, first.size());
+			assertEquals(TaskPool.CHOICE_COUNT, first.size());
 		}
 	}
 

@@ -52,15 +52,49 @@ live GE price of the seeds they're made from.
 
 ## Cards
 
-| Card | Type | Effect |
-|---|---|---|
-| Chrono Shard | Boon | +60s on all future stage timers |
-| Second Wind | Boon | Survive one death during a stage |
-| Task Reroll | Boon | +1 reroll token for path choices |
-| Treasure Sense | Boon | Loot tasks count drops at 125% |
-| No Overheads | Curse | +0.5x score; using a protection prayer ends the run |
-| Iron Discipline | Curse | +0.4x score; opening a bank ends the run |
-| Glass Cannon | Curse | +0.3x score; future timers 90s shorter |
+After each stage you draft 1 of 3 cards. Each card has a rarity: **Common**, **Rare** or **Legendary**.
+Rarer cards show up more often the deeper you go:
+
+| Stage cleared | Common | Rare | Legendary |
+|---|---|---|---|
+| 1-3 | 70% | 25% | 5% |
+| 4-7 | 55% | 35% | 10% |
+| 8+ | 40% | 42% | 18% |
+
+### Boons
+
+| Card | Common | Rare | Legendary |
+|---|---|---|---|
+| Chrono Shard (time on future timers, stacks) | +30s | +60s | +2:00 |
+| Hand-me-downs (loadout value ignored, stacks) | 2M | 5M | 15M |
+| Head Start (next task starts part done, stacks) | 15% | 25% | 50% |
+| Treasure Sense (loot tasks count drops at) | 115% | 125% | 150% |
+| Overkill (damage tasks count your damage at) | 115% | 125% | 150% |
+| Task Reroll (reroll tokens, stacks) | +1 | +2 | +3 |
+| Bloodlust: on kill tasks, other monsters count as half a kill | | Rare | |
+| Second Wind: survive one death | | | Legendary |
+| Heirloom: your most valuable worn item doesn't count | | | Legendary |
+| Silver Spoon: your gear multiplier counts one tier cheaper | | | Legendary |
+
+You can upgrade Treasure Sense and Overkill by drafting a rarer copy.
+
+### Curses
+
+Curses add to your score multiplier. Rarer curses are harsher and pay more.
+
+| Card | Rarity | Bonus | Rule |
+|---|---|---|---|
+| Glass Cannon | Common | +0.3x | Future timers are 90s shorter |
+| Cursed Gold | Common | +0.3x | Your loadout counts at 150% of its value |
+| Iron Discipline | Rare | +0.4x | Opening a bank ends the run |
+| Fasting | Rare | +0.4x | Eating food ends the run (potions are fine) |
+| Style Lock | Rare | +0.4x | One combat style, shown when drafted, is banned |
+| No Overheads | Rare | +0.5x | Using a protection prayer during a stage ends the run |
+| Faithless | Legendary | +0.6x | Using any prayer during a stage ends the run |
+| One Style | Legendary | +0.8x | Only one combat style, shown when drafted, is allowed |
+
+A style counts as used when you gain its combat XP while fighting a monster (Attack or Strength for Melee).
+No Overheads and Faithless can't be owned together, and neither can Style Lock and One Style.
 
 ## Leaderboard runs
 

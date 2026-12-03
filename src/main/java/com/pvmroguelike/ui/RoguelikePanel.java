@@ -157,7 +157,7 @@ public class RoguelikePanel extends PluginPanel
 		tierValue.setText(String.format("%s (%.2fx total)", tier.badge(), runManager.getEffectiveMultiplier()));
 		tierValue.setForeground(tier.getColor());
 
-		cardsLabel.setText(html(formatCards(runManager.getActiveCards())));
+		cardsLabel.setText(html(formatCards(runManager)));
 		String msg = runManager.getStatusMessage();
 		messageLabel.setText(msg == null ? "" : html(escape(msg)));
 
@@ -367,8 +367,9 @@ public class RoguelikePanel extends PluginPanel
 			final int idx = i;
 			Card c = choices.get(i);
 			Color color = c.isCurse() ? CURSE_COLOR : BOON_COLOR;
-			String text = String.format("<b><font color='%s'>%s</font></b> <i>(%s)</i><br>%s",
-				hex(color), escape(c.getDisplayName()), c.isCurse() ? "Curse" : "Boon", escape(c.getDescription()));
+			String text = String.format("<b><font color='%s'>%s</font></b> <font color='%s'>[%s %s]</font><br>%s",
+				hex(color), escape(c.getDisplayName()), hex(c.getRarity().getColor()), c.getRarity().getDisplayName(),
+				c.isCurse() ? "Curse" : "Boon", escape(c.getDescription()));
 			actionArea.add(button(html(text), () -> runManager.pickCard(idx)));
 			actionArea.add(Box.createVerticalStrut(6));
 		}
@@ -575,8 +576,9 @@ public class RoguelikePanel extends PluginPanel
 		return b;
 	}
 
-	private static String formatCards(List<Card> cards)
+	private static String formatCards(RunManager runManager)
 	{
+		List<Card> cards = runManager.getActiveCards();
 		if (cards.isEmpty())
 		{
 			return "<font color='#9a9a9a'>No active cards</font>";
@@ -591,12 +593,20 @@ public class RoguelikePanel extends PluginPanel
 		{
 			Card c = e.getKey();
 			sb.append("<font color='").append(hex(c.isCurse() ? CURSE_COLOR : BOON_COLOR)).append("'>")
-				.append(escape(c.getDisplayName()));
+				.append(escape(c.getDisplayName())).append("</font>");
 			if (e.getValue() > 1)
 			{
 				sb.append(" x").append(e.getValue());
 			}
-			sb.append("</font><br>");
+			sb.append(" <font color='").append(hex(c.getRarity().getColor())).append("'>")
+				.append(c.getRarity().getDisplayName()).append("</font>");
+			String label = runManager.cardLabel(c);
+			int dash = label.indexOf(" - ");
+			if (dash >= 0)
+			{
+				sb.append(" <i>(").append(escape(label.substring(dash + 3))).append(")</i>");
+			}
+			sb.append("<br>");
 		}
 		return sb.toString();
 	}

@@ -4,6 +4,9 @@ import com.pvmroguelike.data.TaskPool;
 import com.pvmroguelike.data.WeeklySeed;
 import com.pvmroguelike.model.Bracket;
 import com.pvmroguelike.model.Card;
+import com.pvmroguelike.model.CardEffect;
+import com.pvmroguelike.model.CardRarity;
+import com.pvmroguelike.model.CombatStyle;
 import com.pvmroguelike.model.LoadoutTier;
 import com.pvmroguelike.model.RunRecord;
 import com.pvmroguelike.model.RunRules;
@@ -16,8 +19,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -48,10 +54,9 @@ public class RunManager
 {
 	private static final double SECONDS_PER_TICK = 0.6;
 	private static final int ABSOLUTE_MIN_STAGE_SECONDS = 30;
-	private static final int CHRONO_SHARD_SECONDS = 60;
-	private static final int GLASS_CANNON_PENALTY_SECONDS = 90;
-	private static final double TREASURE_SENSE_FACTOR = 1.25;
 	private static final int DRAFT_SIZE = 3;
+	/** Head Start never completes a task outright. */
+	private static final double MAX_HEAD_START = 0.9;
 
 	private final Client client;
 	private final LoadoutEvaluator loadoutEvaluator;
@@ -81,6 +86,13 @@ public class RunManager
 	private int chronoBonusSeconds;
 	private int timePenaltySeconds;
 	private double curseBonus;
+	private double pendingHeadStart;
+	private int bloodlustHalves;
+	private double damageRemainder;
+	/** Combat styles that end the run (Style Lock / One Style). */
+	private final Set<CombatStyle> bannedStyles = EnumSet.noneOf(CombatStyle.class);
+	/** Extra text shown next to an owned card, e.g. "no Magic". */
+	private final Map<Card, String> cardNotes = new EnumMap<>(Card.class);
 	private int stageTicksRemaining;
 	private int stageTicksTotal;
 	private LoadoutTier lastLockedTier;
@@ -192,6 +204,14 @@ public class RunManager
 		stageTicksRemaining = stageTicksTotal;
 		engagedNpcs.clear();
 		countedKills.clear();
+		bloodlustHalves = 0;
+		damageRemainder = 0;
+		if (pendingHeadStart > 0)
+		{
+			double frac = Math.min(MAX_HEAD_START, pendingHeadStart);
+			currentTask.addProgress(Math.min(currentTask.getTarget() - 1, Math.round(currentTask.getTarget() * frac)));
+			pendingHeadStart = 0;
+		}
 
 		// Seed the peak with what the player walks in with.
 		loadoutEvaluator.recalculate();
@@ -235,30 +255,56 @@ public class RunManager
 		activeCards.add(card);
 		curseBonus += card.getMultiplierBonus();
 
-		switch (card)
+		switch (card.getEffect())
 		{
-			case CHRONO_SHARD:
-				chronoBonusSeconds += CHRONO_SHARD_SECONDS;
+			case CHRONO:
+				chronoBonusSeconds += (int) card.getValue();
 				break;
 			case SECOND_WIND:
 				secondWindCharges++;
 				break;
-			case TASK_REROLL:
-				rerollTokens++;
+			case REROLL:
+				rerollTokens += (int) card.getValue();
+				break;
+			case HEAD_START:
+				pendingHeadStart += card.getValue();
 				break;
 			case GLASS_CANNON:
-				timePenaltySeconds += GLASS_CANNON_PENALTY_SECONDS;
+				timePenaltySeconds += (int) card.getValue();
 				break;
+			case STYLE_LOCK:
+			{
+				CombatStyle banned = seededStyle();
+				bannedStyles.add(banned);
+				cardNotes.put(card, "no " + banned.getDisplayName());
+				break;
+			}
+			case ONE_STYLE:
+			{
+				CombatStyle allowed = seededStyle();
+				for (CombatStyle s : CombatStyle.values())
+				{
+					if (s != allowed)
+					{
+						bannedStyles.add(s);
+					}
+				}
+				cardNotes.put(card, allowed.getDisplayName() + " only");
+				break;
+			}
 			default:
-				// NO_OVERHEADS / IRON_DISCIPLINE / TREASURE_SENSE are enforced by event handlers.
+				// Loadout, loot, damage and kill effects are read when needed; other curses by event handlers.
 				break;
 		}
+		applyLoadoutModifiers();
 
 		stage++;
 		rerollsThisStage = 0;
 		generatePathChoices(Collections.emptySet());
 		enterChoosingPath();
-		statusMessage = "Drafted " + card.getDisplayName() + ". Choose your Stage " + stage + " path.";
+		String note = cardNotes.get(card);
+		statusMessage = "Drafted " + card.getFullName() + (note == null ? "" : " - " + note) + ". Choose your Stage "
+			+ stage + " path.";
 		announcer.accept(statusMessage);
 		notifyChange(true);
 	}
@@ -339,14 +385,50 @@ public class RunManager
 		}
 	}
 
-	/** A curse rule was broken. Only ends the run if the curse is owned. */
-	public synchronized void onCurseViolation(Card curse, String what)
+	/** A curse rule was broken. Only ends the run if a card with that effect is owned. */
+	public synchronized void onCurseViolation(CardEffect effect, String what)
 	{
-		if (!state.isRunActive() || !activeCards.contains(curse))
+		if (!state.isRunActive())
 		{
 			return;
 		}
-		gameOver(curse.getDisplayName() + " broken: " + what);
+		for (Card c : activeCards)
+		{
+			if (c.getEffect() == effect)
+			{
+				gameOver(c.getDisplayName() + " broken: " + what);
+				return;
+			}
+		}
+	}
+
+	/** Combat XP gained in a style while fighting (Style Lock / One Style). */
+	public synchronized void onCombatStyleUsed(CombatStyle style)
+	{
+		if (state == RunState.IN_STAGE && bannedStyles.contains(style))
+		{
+			CardEffect effect = has(CardEffect.ONE_STYLE) ? CardEffect.ONE_STYLE : CardEffect.STYLE_LOCK;
+			onCurseViolation(effect, style.getDisplayName() + " used.");
+		}
+	}
+
+	/** Called each tick with the player's prayer state (No Overheads / Faithless). */
+	public synchronized void onPrayers(boolean anyActive, boolean overheadActive)
+	{
+		if (anyActive)
+		{
+			onCurseViolation(CardEffect.FAITHLESS, "a prayer was activated.");
+		}
+		if (overheadActive)
+		{
+			onCurseViolation(CardEffect.NO_OVERHEADS, "a protection prayer was activated.");
+		}
+	}
+
+	/** True if the run owns a curse that needs per-tick prayer checks. */
+	public synchronized boolean needsPrayerChecks()
+	{
+		return state == RunState.IN_STAGE && (has(CardEffect.FAITHLESS) || has(CardEffect.NO_OVERHEADS));
 	}
 
 	/** Local player's hitsplat landed on an NPC. */
@@ -359,7 +441,10 @@ public class RunManager
 		engagedNpcs.add(npc.getIndex());
 		if (amount > 0 && currentTask.getType() == TaskType.DAMAGE_DEALT && currentTask.matchesTarget(npc.getName()))
 		{
-			currentTask.addProgress(amount);
+			double counted = amount * Math.max(1.0, strongest(CardEffect.DAMAGE_BOOST)) + damageRemainder;
+			long whole = (long) Math.floor(counted);
+			damageRemainder = counted - whole;
+			currentTask.addProgress(whole);
 			checkStageComplete();
 		}
 	}
@@ -385,7 +470,16 @@ public class RunManager
 		{
 			return;
 		}
-		if (currentTask.getType() == TaskType.KILL_COUNT && currentTask.matchesTarget(npc.getName()))
+		if (currentTask.getType() != TaskType.KILL_COUNT)
+		{
+			return;
+		}
+		if (currentTask.matchesTarget(npc.getName()))
+		{
+			currentTask.addProgress(1);
+			checkStageComplete();
+		}
+		else if (has(CardEffect.BLOODLUST) && ++bloodlustHalves % 2 == 0)
 		{
 			currentTask.addProgress(1);
 			checkStageComplete();
@@ -415,9 +509,7 @@ public class RunManager
 		}
 		if (currentTask.getType() == TaskType.LOOT_VALUE && currentTask.matchesTarget(npcName))
 		{
-			long counted = activeCards.contains(Card.TREASURE_SENSE)
-				? Math.round(gpValue * TREASURE_SENSE_FACTOR)
-				: gpValue;
+			long counted = Math.round(gpValue * Math.max(1.0, strongest(CardEffect.LOOT_BOOST)));
 			currentTask.addProgress(counted);
 			checkStageComplete();
 		}
@@ -594,7 +686,7 @@ public class RunManager
 			.peakLoadoutValue(loadoutEvaluator.getPeakValue())
 			.peakTier(loadoutEvaluator.getPeakTier())
 			.endReason(reason)
-			.cards(activeCards.stream().map(Card::getDisplayName).collect(Collectors.toList()))
+			.cards(activeCards.stream().map(this::cardLabel).collect(Collectors.toList()))
 			.stages(new ArrayList<>(results))
 			.build();
 		lastRecordWasBest = runHistory.add(lastRecord);
@@ -617,26 +709,101 @@ public class RunManager
 	}
 
 	/**
-	 * Shuffle the full card list with this stage's sub-seed, then take the first 3 the player can still draft.
-	 * Shuffling the full list (not just eligible cards) keeps offers aligned between players on the same seed.
+	 * Each slot rolls a rarity (odds improve with depth), then a card of that rarity the player can still draft,
+	 * never two cards with the same effect in one draft. Uses this stage's sub-seed and a fixed number of draws per
+	 * slot, so players on the same seed who drafted the same cards see the same offers.
 	 */
 	private List<Card> drawCards()
 	{
-		List<Card> order = new ArrayList<>(Arrays.asList(Card.values()));
-		Collections.shuffle(order, new Random(WeeklySeed.derive(runSeed, "cards", stage, 0)));
+		return drawCards(new Random(WeeklySeed.derive(runSeed, "cards", stage, 0)), stage, activeCards);
+	}
+
+	static List<Card> drawCards(Random random, int stage, List<Card> owned)
+	{
 		List<Card> picks = new ArrayList<>(DRAFT_SIZE);
-		for (Card c : order)
+		Set<CardEffect> shown = EnumSet.noneOf(CardEffect.class);
+		for (int slot = 0; slot < DRAFT_SIZE; slot++)
 		{
-			if (c.isStackable() || !activeCards.contains(c))
+			CardRarity rolled = CardRarity.roll(random.nextDouble(), stage);
+			int pickRoll = random.nextInt(Integer.MAX_VALUE);
+			// Rolled rarity first, then the others from most to least common.
+			List<CardRarity> order = new ArrayList<>(Arrays.asList(CardRarity.values()));
+			order.remove(rolled);
+			order.add(0, rolled);
+			for (CardRarity rarity : order)
 			{
-				picks.add(c);
-				if (picks.size() == DRAFT_SIZE)
+				List<Card> candidates = new ArrayList<>();
+				for (Card c : Card.values())
 				{
+					if (c.getRarity() == rarity && !shown.contains(c.getEffect()) && c.isDraftable(owned))
+					{
+						candidates.add(c);
+					}
+				}
+				if (!candidates.isEmpty())
+				{
+					Card pick = candidates.get(pickRoll % candidates.size());
+					picks.add(pick);
+					shown.add(pick.getEffect());
 					break;
 				}
 			}
 		}
 		return picks;
+	}
+
+	private CombatStyle seededStyle()
+	{
+		Random random = new Random(WeeklySeed.derive(runSeed, "style", stage, 0));
+		List<CombatStyle> options = new ArrayList<>();
+		for (CombatStyle s : CombatStyle.values())
+		{
+			if (!bannedStyles.contains(s))
+			{
+				options.add(s);
+			}
+		}
+		return options.get(random.nextInt(options.size()));
+	}
+
+	private boolean has(CardEffect effect)
+	{
+		for (Card c : activeCards)
+		{
+			if (c.getEffect() == effect)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Highest value among owned cards with this effect, or 0. */
+	private double strongest(CardEffect effect)
+	{
+		double best = 0;
+		for (Card c : activeCards)
+		{
+			if (c.getEffect() == effect)
+			{
+				best = Math.max(best, c.getValue());
+			}
+		}
+		return best;
+	}
+
+	private void applyLoadoutModifiers()
+	{
+		long allowance = 0;
+		for (Card c : activeCards)
+		{
+			if (c.getEffect() == CardEffect.GEAR_ALLOWANCE)
+			{
+				allowance += (long) c.getValue();
+			}
+		}
+		double factor = has(CardEffect.CURSED_GOLD) ? strongest(CardEffect.CURSED_GOLD) : 1.0;
+		loadoutEvaluator.setModifiers(allowance, has(CardEffect.HEIRLOOM), has(CardEffect.SILVER_SPOON), factor);
 	}
 
 	private int computeStageSeconds(StageTask task)
@@ -669,6 +836,12 @@ public class RunManager
 		chronoBonusSeconds = 0;
 		timePenaltySeconds = 0;
 		curseBonus = 0;
+		pendingHeadStart = 0;
+		bloodlustHalves = 0;
+		damageRemainder = 0;
+		bannedStyles.clear();
+		cardNotes.clear();
+		loadoutEvaluator.setModifiers(0, false, false, 1.0);
 		stageTicksRemaining = 0;
 		stageTicksTotal = 0;
 		lastLockedTier = null;
@@ -754,6 +927,19 @@ public class RunManager
 	public synchronized List<Card> getActiveCards()
 	{
 		return new ArrayList<>(activeCards);
+	}
+
+	/** e.g. "Style Lock (Rare) - no Magic". */
+	public synchronized String cardLabel(Card card)
+	{
+		String note = cardNotes.get(card);
+		return card.getFullName() + (note == null ? "" : " - " + note);
+	}
+
+	/** Head Start progress waiting for the next task (0 if none). */
+	public synchronized double getPendingHeadStart()
+	{
+		return Math.min(MAX_HEAD_START, pendingHeadStart);
 	}
 
 	public synchronized List<StageResult> getResults()

@@ -1,7 +1,8 @@
 package com.pvmroguelike;
 
 import com.google.inject.Provides;
-import com.pvmroguelike.model.Card;
+import com.pvmroguelike.model.CardEffect;
+import com.pvmroguelike.model.CombatStyle;
 import com.pvmroguelike.model.RunState;
 import com.pvmroguelike.ui.RoguelikeOverlay;
 import com.pvmroguelike.ui.RoguelikePanel;
@@ -9,6 +10,8 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.util.EnumMap;
+import java.util.Map;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
@@ -19,12 +22,16 @@ import net.runelite.api.GameState;
 import net.runelite.api.Hitsplat;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
+import net.runelite.api.Prayer;
+import net.runelite.api.Skill;
+import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.ActorDeath;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.NpcDespawned;
+import net.runelite.api.events.StatChanged;
 import net.runelite.api.events.VarbitChanged;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.gameval.InterfaceID;
@@ -82,6 +89,8 @@ public class RoguelikePlugin extends Plugin
 	private RunHistory runHistory;
 
 	private RoguelikePanel panel;
+	/** Last seen XP per combat skill, to tell which style the player is attacking with. */
+	private final Map<Skill, Integer> lastXp = new EnumMap<>(Skill.class);
 	private NavigationButton navButton;
 
 	@Provides
@@ -149,7 +158,67 @@ public class RoguelikePlugin extends Plugin
 		{
 			runManager.onNpcEngaged((NPC) local.getInteracting());
 		}
+		if (runManager.needsPrayerChecks())
+		{
+			boolean any = false;
+			for (Prayer p : Prayer.values())
+			{
+				if (client.isPrayerActive(p))
+				{
+					any = true;
+					break;
+				}
+			}
+			boolean overhead = client.isPrayerActive(Prayer.PROTECT_FROM_MAGIC)
+				|| client.isPrayerActive(Prayer.PROTECT_FROM_MISSILES)
+				|| client.isPrayerActive(Prayer.PROTECT_FROM_MELEE);
+			runManager.onPrayers(any, overhead);
+		}
 		runManager.onGameTick();
+	}
+
+	@Subscribe
+	public void onStatChanged(StatChanged event)
+	{
+		Skill skill = event.getSkill();
+		CombatStyle style;
+		switch (skill)
+		{
+			case ATTACK:
+			case STRENGTH:
+				style = CombatStyle.MELEE;
+				break;
+			case RANGED:
+				style = CombatStyle.RANGED;
+				break;
+			case MAGIC:
+				style = CombatStyle.MAGIC;
+				break;
+			default:
+				return;
+		}
+		Integer previous = lastXp.put(skill, event.getXp());
+		if (previous == null || event.getXp() <= previous)
+		{
+			return; // first sighting after login, or no gain
+		}
+		// Only count XP gained while fighting an NPC, so alching or teleporting doesn't break a Magic lock.
+		Player local = client.getLocalPlayer();
+		if (local != null && local.getInteracting() instanceof NPC)
+		{
+			runManager.onCombatStyleUsed(style);
+		}
+	}
+
+	@Subscribe
+	public void onChatMessage(ChatMessage event)
+	{
+		ChatMessageType type = event.getType();
+		if ((type == ChatMessageType.SPAM || type == ChatMessageType.GAMEMESSAGE)
+			&& event.getMessage().startsWith("You eat"))
+		{
+			runManager.onCurseViolation(CardEffect.FASTING, "you ate.");
+		}
 	}
 
 	@Subscribe
@@ -226,13 +295,13 @@ public class RoguelikePlugin extends Plugin
 		switch (event.getVarbitId())
 		{
 			case VarbitID.PRAYER_PROTECTFROMMAGIC:
-				runManager.onCurseViolation(Card.NO_OVERHEADS, "Protect from Magic activated.");
+				runManager.onCurseViolation(CardEffect.NO_OVERHEADS, "Protect from Magic activated.");
 				break;
 			case VarbitID.PRAYER_PROTECTFROMMISSILES:
-				runManager.onCurseViolation(Card.NO_OVERHEADS, "Protect from Missiles activated.");
+				runManager.onCurseViolation(CardEffect.NO_OVERHEADS, "Protect from Missiles activated.");
 				break;
 			case VarbitID.PRAYER_PROTECTFROMMELEE:
-				runManager.onCurseViolation(Card.NO_OVERHEADS, "Protect from Melee activated.");
+				runManager.onCurseViolation(CardEffect.NO_OVERHEADS, "Protect from Melee activated.");
 				break;
 			default:
 				break;
@@ -244,7 +313,7 @@ public class RoguelikePlugin extends Plugin
 	{
 		if (event.getGroupId() == InterfaceID.BANKMAIN)
 		{
-			runManager.onCurseViolation(Card.IRON_DISCIPLINE, "bank opened.");
+			runManager.onCurseViolation(CardEffect.IRON_DISCIPLINE, "bank opened.");
 		}
 	}
 
@@ -267,6 +336,10 @@ public class RoguelikePlugin extends Plugin
 	public void onGameStateChanged(GameStateChanged event)
 	{
 		GameState gs = event.getGameState();
+		if (gs == GameState.LOGIN_SCREEN || gs == GameState.HOPPING)
+		{
+			lastXp.clear();
+		}
 		if (gs == GameState.LOGIN_SCREEN)
 		{
 			runManager.onLoggedOut(); // checks the run's own rules

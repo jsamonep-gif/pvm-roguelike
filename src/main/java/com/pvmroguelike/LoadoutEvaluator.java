@@ -125,8 +125,18 @@ public class LoadoutEvaluator
 	private final ItemManager itemManager;
 	private final RoguelikeConfig config;
 
-	private volatile long currentValue;
-	private volatile long peakValue;
+	/** Raw value (no card modifiers) and the same minus the most valuable worn item (for Heirloom). */
+	private volatile long currentRaw;
+	private volatile long currentRawNoTop;
+	/** Run peaks of the two raw values. Card modifiers are applied on read, so a boon helps even after a peak. */
+	private volatile long peakRaw;
+	private volatile long peakRawNoTop;
+
+	// Card modifiers (set by RunManager)
+	private volatile long gearAllowance;
+	private volatile boolean heirloom;
+	private volatile boolean silverSpoon;
+	private volatile double valueFactor = 1.0;
 	/** Set by RunManager from the run's rules (ranked runs force gear-only). Null = use the config setting. */
 	private volatile Boolean forceGearOnly;
 
@@ -147,12 +157,15 @@ public class LoadoutEvaluator
 	{
 		long total = 0;
 
+		long topWorn = 0;
 		ItemContainer equipment = client.getItemContainer(EQUIPMENT_CONTAINER_ID);
 		if (equipment != null)
 		{
 			for (Item item : equipment.getItems())
 			{
-				total += valueOf(item, false);
+				long v = valueOf(item, false);
+				total += v;
+				topWorn = Math.max(topWorn, v);
 			}
 		}
 
@@ -165,8 +178,34 @@ public class LoadoutEvaluator
 			}
 		}
 
-		currentValue = total;
-		return total;
+		currentRaw = total;
+		currentRawNoTop = total - topWorn;
+		return getCurrentValue();
+	}
+
+	/** Apply the run's card modifiers. Pass (0, false, false, 1.0) to clear. */
+	public void setModifiers(long allowance, boolean heirloom, boolean silverSpoon, double valueFactor)
+	{
+		this.gearAllowance = allowance;
+		this.heirloom = heirloom;
+		this.silverSpoon = silverSpoon;
+		this.valueFactor = valueFactor;
+	}
+
+	private long adjust(long raw, long rawNoTop)
+	{
+		long base = heirloom ? rawNoTop : raw;
+		return Math.max(0, Math.round(base * valueFactor) - gearAllowance);
+	}
+
+	private LoadoutTier tierFor(long value)
+	{
+		LoadoutTier tier = LoadoutTier.forValue(value);
+		if (silverSpoon && tier.ordinal() > 0)
+		{
+			tier = LoadoutTier.values()[tier.ordinal() - 1];
+		}
+		return tier;
 	}
 
 	/** Override the "Inventory: gear only" setting for the current run, or null to follow the config. */
@@ -184,36 +223,37 @@ public class LoadoutEvaluator
 	/** Raise the peak if the current value exceeds it. Call only while IN_STAGE. */
 	public void capturePeak()
 	{
-		if (currentValue > peakValue)
-		{
-			peakValue = currentValue;
-		}
+		peakRaw = Math.max(peakRaw, currentRaw);
+		peakRawNoTop = Math.max(peakRawNoTop, currentRawNoTop);
 	}
 
 	/** Start a new run: the peak begins at zero and is captured from the first IN_STAGE update. */
 	public void resetPeak()
 	{
-		peakValue = 0;
+		peakRaw = 0;
+		peakRawNoTop = 0;
 	}
 
+	/** Current loadout value after card modifiers. */
 	public long getCurrentValue()
 	{
-		return currentValue;
+		return adjust(currentRaw, currentRawNoTop);
 	}
 
+	/** Run peak after card modifiers. */
 	public long getPeakValue()
 	{
-		return peakValue;
+		return adjust(peakRaw, peakRawNoTop);
 	}
 
 	public LoadoutTier getCurrentTier()
 	{
-		return LoadoutTier.forValue(currentValue);
+		return tierFor(getCurrentValue());
 	}
 
 	public LoadoutTier getPeakTier()
 	{
-		return LoadoutTier.forValue(peakValue);
+		return tierFor(getPeakValue());
 	}
 
 	// ------------------------------------------------------------------ internals

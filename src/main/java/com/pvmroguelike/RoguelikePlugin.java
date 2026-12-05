@@ -1,6 +1,7 @@
 package com.pvmroguelike;
 
 import com.google.inject.Provides;
+import com.pvmroguelike.achievements.AchievementManager;
 import com.pvmroguelike.model.CardEffect;
 import com.pvmroguelike.model.CombatStyle;
 import com.pvmroguelike.model.RunState;
@@ -88,6 +89,9 @@ public class RoguelikePlugin extends Plugin
 	@Inject
 	private RunHistory runHistory;
 
+	@Inject
+	private AchievementManager achievementManager;
+
 	private RoguelikePanel panel;
 	/** Last seen XP per combat skill, to tell which style the player is attacking with. */
 	private final Map<Skill, Integer> lastXp = new EnumMap<>(Skill.class);
@@ -120,6 +124,14 @@ public class RoguelikePlugin extends Plugin
 			}
 		}));
 		runManager.setAnnouncer(this::announce);
+		achievementManager.setAnnouncer(this::announce);
+		achievementManager.setChangeListener(() -> SwingUtilities.invokeLater(() ->
+		{
+			if (panel != null)
+			{
+				panel.refresh();
+			}
+		}));
 
 		// Prime the live loadout preview if already logged in.
 		clientThread.invokeLater(() ->
@@ -127,6 +139,7 @@ public class RoguelikePlugin extends Plugin
 			if (client.getGameState() == GameState.LOGGED_IN)
 			{
 				runHistory.setAccount(client.getAccountHash());
+				achievementManager.setAccount(client.getAccountHash());
 				loadoutEvaluator.recalculate();
 				runManager.onLoadoutChanged();
 			}
@@ -140,6 +153,8 @@ public class RoguelikePlugin extends Plugin
 		clientToolbar.removeNavigation(navButton);
 		runManager.setChangeListener(null);
 		runManager.setAnnouncer(null);
+		achievementManager.setAnnouncer(null);
+		achievementManager.setChangeListener(null);
 		clientThread.invokeLater(runManager::resetToIdle);
 		panel = null;
 		navButton = null;
@@ -347,6 +362,7 @@ public class RoguelikePlugin extends Plugin
 		else if (gs == GameState.LOGGED_IN)
 		{
 			runHistory.setAccount(client.getAccountHash());
+			achievementManager.setAccount(client.getAccountHash());
 			// Containers may not be populated yet; defer one tick.
 			clientThread.invokeLater(() ->
 			{

@@ -24,6 +24,12 @@ public final class RunSummary
 
 	public static String format(RunRecord r)
 	{
+		return format(r, null);
+	}
+
+	/** @param extraLine optional line added under the cards, e.g. "Achievements: 14/32" */
+	public static String format(RunRecord r, String extraLine)
+	{
 		StringBuilder sb = new StringBuilder();
 		sb.append("```\n");
 		sb.append("PvM Roguelike - ");
@@ -51,6 +57,10 @@ public final class RunSummary
 		if (r.getCards() != null && !r.getCards().isEmpty())
 		{
 			sb.append("Cards:   ").append(String.join(", ", r.getCards())).append('\n');
+		}
+		if (extraLine != null)
+		{
+			sb.append(extraLine).append('\n');
 		}
 		sb.append('\n');
 

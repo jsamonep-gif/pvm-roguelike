@@ -4,6 +4,9 @@ import com.pvmroguelike.LoadoutEvaluator;
 import com.pvmroguelike.RoguelikeConfig;
 import com.pvmroguelike.RunHistory;
 import com.pvmroguelike.RunSummary;
+import com.pvmroguelike.achievements.Achievement;
+import com.pvmroguelike.achievements.AchievementManager;
+import com.pvmroguelike.achievements.AchievementTier;
 import com.pvmroguelike.data.WeeklySeed;
 import com.pvmroguelike.model.RunRecord;
 import java.awt.Toolkit;
@@ -59,6 +62,7 @@ public class RoguelikePanel extends PluginPanel
 	private final ClientThread clientThread;
 	private final RoguelikeConfig config;
 	private final RunHistory runHistory;
+	private final AchievementManager achievements;
 
 	private final JLabel modeValue = valueLabel();
 	private final JLabel statusValue = valueLabel();
@@ -70,6 +74,9 @@ public class RoguelikePanel extends PluginPanel
 	private final JLabel cardsLabel = new JLabel();
 	private final JLabel messageLabel = new JLabel();
 	private final JPanel actionArea = new JPanel();
+	private final JPanel achievementArea = new JPanel();
+	private boolean achievementsOpen;
+	private int builtAchievementVersion = -1;
 
 	// IN_STAGE live widgets (rebuilt with the action area, updated every tick)
 	private JLabel stageTimerLabel;
@@ -81,9 +88,10 @@ public class RoguelikePanel extends PluginPanel
 
 	@Inject
 	public RoguelikePanel(RunManager runManager, LoadoutEvaluator loadoutEvaluator, ClientThread clientThread,
-		RoguelikeConfig config, RunHistory runHistory)
+		RoguelikeConfig config, RunHistory runHistory, AchievementManager achievements)
 	{
 		super(false);
+		this.achievements = achievements;
 		this.runManager = runManager;
 		this.loadoutEvaluator = loadoutEvaluator;
 		this.clientThread = clientThread;
@@ -123,6 +131,12 @@ public class RoguelikePanel extends PluginPanel
 		actionArea.setBackground(ColorScheme.DARK_GRAY_COLOR);
 		actionArea.setAlignmentX(Component.LEFT_ALIGNMENT);
 		content.add(actionArea);
+		content.add(Box.createVerticalStrut(14));
+
+		achievementArea.setLayout(new BoxLayout(achievementArea, BoxLayout.Y_AXIS));
+		achievementArea.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		achievementArea.setAlignmentX(Component.LEFT_ALIGNMENT);
+		content.add(achievementArea);
 
 		add(content, BorderLayout.NORTH);
 		refresh();
@@ -132,6 +146,7 @@ public class RoguelikePanel extends PluginPanel
 	public void forceRebuild()
 	{
 		builtVersion = -1;
+		builtAchievementVersion = -1;
 		refresh();
 	}
 
@@ -160,6 +175,13 @@ public class RoguelikePanel extends PluginPanel
 		cardsLabel.setText(html(formatCards(runManager)));
 		String msg = runManager.getStatusMessage();
 		messageLabel.setText(msg == null ? "" : html(escape(msg)));
+
+		int achievementVersion = achievements.getVersion();
+		if (achievementVersion != builtAchievementVersion)
+		{
+			builtAchievementVersion = achievementVersion;
+			rebuildAchievements();
+		}
 
 		int version = runManager.getStructureVersion();
 		if (version != builtVersion)
@@ -416,7 +438,7 @@ public class RoguelikePanel extends PluginPanel
 			copy.addActionListener(e ->
 			{
 				Toolkit.getDefaultToolkit().getSystemClipboard()
-					.setContents(new StringSelection(RunSummary.format(record)), null);
+					.setContents(new StringSelection(RunSummary.format(record, achievementSummaryLine())), null);
 				copy.setText("Copied to clipboard!");
 			});
 			actionArea.add(copy);
@@ -574,6 +596,101 @@ public class RoguelikePanel extends PluginPanel
 			b.addActionListener(e -> edtAction.run());
 		}
 		return b;
+	}
+
+	// ------------------------------------------------------------------ achievements
+
+	private boolean showingTestAchievements()
+	{
+		return config.testAchievements();
+	}
+
+	private String achievementSummaryLine()
+	{
+		boolean test = showingTestAchievements();
+		return String.format("Achievements: %d/%d (%d Gold)%s", achievements.unlockedCount(test),
+			Achievement.values().length, achievements.goldCount(test), test ? " [test]" : "");
+	}
+
+	private void rebuildAchievements()
+	{
+		achievementArea.removeAll();
+		boolean test = showingTestAchievements();
+		String header = (achievementsOpen ? "Hide" : "Show") + " achievements ("
+			+ achievements.unlockedCount(test) + "/" + Achievement.values().length + ")" + (test ? " - test" : "");
+		achievementArea.add(edtButton(header, () ->
+		{
+			achievementsOpen = !achievementsOpen;
+			rebuildAchievements();
+		}));
+
+		if (achievementsOpen)
+		{
+			achievementArea.add(Box.createVerticalStrut(6));
+			if (!achievements.hasAccount())
+			{
+				achievementArea.add(wrapText("Log in to see your achievements."));
+			}
+			else
+			{
+				if (test)
+				{
+					JLabel note = wrapText("Showing your test list. Practice and dev-tool runs count here; "
+						+ "turn off \"Achievements in test runs\" to see your real ones.");
+					note.setForeground(RISKY_COLOR);
+					achievementArea.add(note);
+					achievementArea.add(Box.createVerticalStrut(4));
+					achievementArea.add(edtButton("Reset test achievements", achievements::resetTest));
+					achievementArea.add(Box.createVerticalStrut(6));
+				}
+				String category = null;
+				StringBuilder sb = new StringBuilder();
+				for (Achievement a : Achievement.values())
+				{
+					if (!a.getCategory().equals(category))
+					{
+						category = a.getCategory();
+						sb.append(sb.length() == 0 ? "" : "<br>").append("<b>").append(escape(category)).append("</b><br>");
+					}
+					sb.append(formatAchievement(a, test));
+				}
+				achievementArea.add(wrapText(sb.toString(), true));
+			}
+		}
+		achievementArea.revalidate();
+		achievementArea.repaint();
+	}
+
+	private String formatAchievement(Achievement a, boolean test)
+	{
+		AchievementTier tier = achievements.getTier(a, test);
+		Color nameColor = tier == null ? ColorScheme.MEDIUM_GRAY_COLOR : tier.getColor();
+		StringBuilder sb = new StringBuilder();
+		sb.append("<font color='").append(hex(nameColor)).append("'>").append(escape(a.getDisplayName()));
+		if (tier != null)
+		{
+			sb.append(a.isOneOff() ? " \u2713" : " (" + tier.getDisplayName() + ")");
+		}
+		sb.append("</font><br>").append(escape(a.getGoal()));
+		if (!a.isOneOff())
+		{
+			long[] t = a.getThresholds();
+			sb.append("<br>");
+			for (int i = 0; i < t.length; i++)
+			{
+				AchievementTier step = AchievementTier.values()[i];
+				boolean reached = tier != null && tier.ordinal() >= i;
+				sb.append(i == 0 ? "" : " &middot; ").append("<font color='")
+					.append(hex(reached ? step.getColor() : ColorScheme.MEDIUM_GRAY_COLOR)).append("'>")
+					.append(escape(a.formatThreshold(t[i]))).append("</font>");
+			}
+			Long best = achievements.getBest(a, test);
+			if (best != null)
+			{
+				sb.append("<br>Best: ").append(escape(a.formatValue(best)));
+			}
+		}
+		return sb.append("<br>").toString();
 	}
 
 	private static String formatCards(RunManager runManager)

@@ -219,4 +219,17 @@ public interface RoguelikeConfig extends Config
 	{
 		return false;
 	}
+
+	@ConfigItem(
+		keyName = "testAchievements",
+		name = "Achievements in test runs",
+		description = "Practice and dev-tool runs unlock achievements into a separate test list, which you can reset "
+			+ "from the sidebar. Your real achievements aren't touched. Applies to the next run you start.",
+		position = 103,
+		section = testingSection
+	)
+	default boolean testAchievements()
+	{
+		return false;
+	}
 }

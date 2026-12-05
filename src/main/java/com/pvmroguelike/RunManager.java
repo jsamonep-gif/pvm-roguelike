@@ -1,5 +1,7 @@
 package com.pvmroguelike;
 
+import com.pvmroguelike.achievements.Achievement;
+import com.pvmroguelike.achievements.AchievementManager;
 import com.pvmroguelike.data.TaskPool;
 import com.pvmroguelike.data.WeeklySeed;
 import com.pvmroguelike.model.Bracket;
@@ -24,6 +26,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -62,7 +65,14 @@ public class RunManager
 	private final LoadoutEvaluator loadoutEvaluator;
 	private final RoguelikeConfig config;
 	private final RunHistory runHistory;
+	private final AchievementManager achievements;
 	private final Random seedSource = new Random();
+
+	/** Whether this run's events count toward achievements, and into which save. */
+	private enum AchievementMode
+	{
+		OFF, REAL, TEST
+	}
 
 	// ---- run identity / rules (fixed at run start)
 	private RunRules rules;
@@ -93,6 +103,15 @@ public class RunManager
 	private final Set<CombatStyle> bannedStyles = EnumSet.noneOf(CombatStyle.class);
 	/** Extra text shown next to an owned card, e.g. "no Magic". */
 	private final Map<Card, String> cardNotes = new EnumMap<>(Card.class);
+
+	// ---- achievement tracking (per run)
+	private AchievementMode achievementMode = AchievementMode.OFF;
+	private int stagesWithThreeCurses;
+	private int riskyStreak;
+	private final Set<TaskType> typesCleared = EnumSet.noneOf(TaskType.class);
+	private boolean prepDebtEver;
+	private boolean secondWindSavedThisStage;
+	private boolean currentIsWildcard;
 	private int stageTicksRemaining;
 	private int stageTicksTotal;
 	private LoadoutTier lastLockedTier;
@@ -116,12 +135,14 @@ public class RunManager
 	private Consumer<String> announcer = s -> { };
 
 	@Inject
-	public RunManager(Client client, LoadoutEvaluator loadoutEvaluator, RoguelikeConfig config, RunHistory runHistory)
+	public RunManager(Client client, LoadoutEvaluator loadoutEvaluator, RoguelikeConfig config, RunHistory runHistory,
+		AchievementManager achievements)
 	{
 		this.client = client;
 		this.loadoutEvaluator = loadoutEvaluator;
 		this.config = config;
 		this.runHistory = runHistory;
+		this.achievements = achievements;
 		this.rules = RunRules.fromConfig(config);
 	}
 
@@ -176,6 +197,19 @@ public class RunManager
 			runSeed = seedSource.nextLong();
 		}
 
+		if (ranked)
+		{
+			achievementMode = AchievementMode.REAL;
+		}
+		else if (config.testAchievements())
+		{
+			achievementMode = AchievementMode.TEST;
+		}
+		else
+		{
+			achievementMode = bracket == Bracket.PRACTICE ? AchievementMode.OFF : AchievementMode.REAL;
+		}
+
 		stage = 1;
 		loadoutEvaluator.recalculate();
 		loadoutEvaluator.resetPeak();
@@ -198,7 +232,10 @@ public class RunManager
 		}
 
 		currentTask = pathChoices.get(index);
+		currentIsWildcard = index == 2;
+		secondWindSavedThisStage = false;
 		lastPrepDebtSeconds = computePrepDebtSeconds();
+		prepDebtEver |= lastPrepDebtSeconds > 0;
 		int seconds = Math.max(ABSOLUTE_MIN_STAGE_SECONDS, computeStageSeconds(currentTask) - lastPrepDebtSeconds);
 		stageTicksTotal = (int) Math.ceil(seconds / SECONDS_PER_TICK);
 		stageTicksRemaining = stageTicksTotal;
@@ -297,6 +334,7 @@ public class RunManager
 				break;
 		}
 		applyLoadoutModifiers();
+		trackDraft(card);
 
 		stage++;
 		rerollsThisStage = 0;
@@ -368,6 +406,7 @@ public class RunManager
 		{
 			secondWindCharges--;
 			activeCards.remove(Card.SECOND_WIND);
+			secondWindSavedThisStage = true;
 			statusMessage = "Second Wind consumed! The run continues.";
 			announcer.accept(statusMessage);
 			notifyChange(true);
@@ -531,7 +570,13 @@ public class RunManager
 
 	private boolean devToolsAllowed()
 	{
-		return state == RunState.IN_STAGE && !rules.isRanked();
+		boolean allowed = state == RunState.IN_STAGE && !rules.isRanked();
+		if (allowed && achievementMode == AchievementMode.REAL)
+		{
+			// Using a dev tool stops the run counting toward real achievements.
+			achievementMode = AchievementMode.OFF;
+		}
+		return allowed;
 	}
 
 	/** Add a fraction (0-1) of the current task's target as progress. */
@@ -656,6 +701,7 @@ public class RunManager
 			currentTask.getTier(), currentTask.getPoints(), timeBonus, lastPrepDebtSeconds, lastLockedTier,
 			curseBonus, multiplier, score));
 		totalScore += score;
+		trackStage(score, secondsLeft);
 
 		draftChoices = drawCards();
 		state = RunState.DRAFTING;
@@ -689,7 +735,11 @@ public class RunManager
 			.cards(activeCards.stream().map(this::cardLabel).collect(Collectors.toList()))
 			.stages(new ArrayList<>(results))
 			.build();
+		Optional<RunRecord> previousWeekly = rules.isRanked() && weekId != null
+			? runHistory.weeklyBest(weekId, bracket)
+			: Optional.empty();
 		lastRecordWasBest = runHistory.add(lastRecord);
+		trackRunEnd(previousWeekly);
 
 		announcer.accept(String.format("GAME OVER - %s Final score: %,d (%d stage(s) cleared).%s",
 			reason, totalScore, results.size(), lastRecordWasBest ? " New personal best!" : ""));
@@ -792,6 +842,170 @@ public class RunManager
 		return best;
 	}
 
+	// ------------------------------------------------------------------ achievements
+
+	private boolean tracking()
+	{
+		return achievementMode != AchievementMode.OFF;
+	}
+
+	private void trackStage(long stageScore, int secondsLeft)
+	{
+		if (!tracking())
+		{
+			return;
+		}
+		boolean test = achievementMode == AchievementMode.TEST;
+		int curses = (int) activeCards.stream().filter(Card::isCurse).count();
+		LoadoutTier peakTier = loadoutEvaluator.getPeakTier();
+
+		Bracket b = bracket == Bracket.PRACTICE ? Bracket.INITIATE : bracket;
+		switch (b)
+		{
+			case INITIATE:
+				achievements.record(Achievement.INITIATE_DIVER, stage, test);
+				break;
+			case VETERAN:
+				achievements.record(Achievement.VETERAN_DIVER, stage, test);
+				break;
+			case GRANDMASTER:
+				achievements.record(Achievement.GRANDMASTER_DIVER, stage, test);
+				break;
+			default:
+				break;
+		}
+		achievements.add(Achievement.MARATHON, 1, test);
+		achievements.record(Achievement.HIGH_SCORER, totalScore, test);
+		achievements.record(Achievement.BIG_STAGE, stageScore, test);
+		achievements.add(Achievement.CAREER_POINTS, stageScore, test);
+
+		if (peakTier == LoadoutTier.RAG_SETUP)
+		{
+			achievements.record(Achievement.RAGS_TO_RICHES, stage, test);
+		}
+		if (stage >= 10)
+		{
+			achievements.record(Achievement.BUDGET_KING, loadoutEvaluator.getPeakValue(), test);
+			if (!prepDebtEver)
+			{
+				achievements.grant(Achievement.DECISIVE, test);
+			}
+		}
+		if (peakTier == LoadoutTier.UNRESTRICTED)
+		{
+			achievements.grant(Achievement.BIG_SPENDER, test);
+		}
+
+		if (curses >= 3 && ++stagesWithThreeCurses >= 5)
+		{
+			achievements.grant(Achievement.MASOCHIST, test);
+		}
+		if (has(CardEffect.FAITHLESS) && has(CardEffect.ONE_STYLE))
+		{
+			achievements.grant(Achievement.HERETIC, test);
+		}
+		if (has(CardEffect.FASTING))
+		{
+			achievements.add(Achievement.HUNGER_STRIKE, 1, test);
+		}
+		if (has(CardEffect.STYLE_LOCK) || has(CardEffect.ONE_STYLE))
+		{
+			achievements.add(Achievement.PURIST, 1, test);
+		}
+
+		achievements.record(Achievement.PHOTO_FINISH, secondsLeft, test);
+		if (secondWindSavedThisStage)
+		{
+			achievements.grant(Achievement.BACK_FROM_THE_BRINK, test);
+		}
+		int total = getStageSecondsTotal();
+		if (total > 0)
+		{
+			long usedPercent = Math.round(100.0 * (total - secondsLeft) / total);
+			achievements.record(Achievement.SPEEDRUNNER, Math.max(0, usedPercent), test);
+		}
+
+		typesCleared.add(currentTask.getType());
+		if (typesCleared.size() == TaskType.values().length)
+		{
+			achievements.grant(Achievement.JACK_OF_ALL_TRADES, test);
+		}
+		riskyStreak = currentTask.getRisk() == TaskRisk.RISKY ? riskyStreak + 1 : 0;
+		if (riskyStreak > 0)
+		{
+			achievements.record(Achievement.RISK_TAKER, riskyStreak, test);
+		}
+		if (currentIsWildcard)
+		{
+			achievements.add(Achievement.WILD_CARD, 1, test);
+		}
+		if (currentTask.getType() == TaskType.KILL_COUNT && currentTask.getTimeModifierSeconds() > 0)
+		{
+			achievements.add(Achievement.BOSS_HUNTER, 1, test);
+		}
+	}
+
+	private void trackDraft(Card card)
+	{
+		if (!tracking())
+		{
+			return;
+		}
+		boolean test = achievementMode == AchievementMode.TEST;
+		achievements.record(Achievement.CURSED, activeCards.stream().filter(Card::isCurse).count(), test);
+		if (card.getRarity() == CardRarity.LEGENDARY)
+		{
+			achievements.grant(Achievement.LUCKY_DRAW, test);
+		}
+		achievements.record(Achievement.HOARDER,
+			activeCards.stream().filter(c -> c.getRarity() == CardRarity.LEGENDARY).count(), test);
+		long allowance = activeCards.stream().filter(c -> c.getEffect() == CardEffect.GEAR_ALLOWANCE)
+			.mapToLong(c -> (long) c.getValue()).sum();
+		if (allowance > 0)
+		{
+			achievements.record(Achievement.HAND_ME_DOWN_HERO, allowance, test);
+		}
+		achievements.record(Achievement.COLLECTOR, achievements.addToSet("cards", card.name(), test), test);
+		if (chronoBonusSeconds > 0)
+		{
+			achievements.record(Achievement.TIMEKEEPER, chronoBonusSeconds, test);
+		}
+	}
+
+	private void trackRunEnd(Optional<RunRecord> previousWeekly)
+	{
+		// Leaderboard achievements only; runs with no stage cleared don't count.
+		if (!tracking() || !rules.isRanked() || weekId == null || results.isEmpty())
+		{
+			return;
+		}
+		boolean test = achievementMode == AchievementMode.TEST;
+		achievements.record(Achievement.WEEKLY_REGULAR, achievements.addToSet("weeks", weekId, test), test);
+		achievements.record(Achievement.STREAK, achievements.longestWeekStreak("weeks", test), test);
+		if (previousWeekly.isPresent() && totalScore > previousWeekly.get().getScore()
+			&& achievements.addWeeklyBeat(weekId, test) >= 3)
+		{
+			achievements.grant(Achievement.SELF_IMPROVEMENT, test);
+		}
+		if (lastRecordWasBest)
+		{
+			achievements.record(Achievement.PERSONAL_BEST, achievements.addToSet("pbBrackets", bracket.name(), test),
+				test);
+		}
+	}
+
+	/** True if the current run counts toward achievements (any save). */
+	public synchronized boolean isTrackingAchievements()
+	{
+		return tracking();
+	}
+
+	/** True if the current run counts toward the test save. */
+	public synchronized boolean isTestAchievementRun()
+	{
+		return achievementMode == AchievementMode.TEST;
+	}
+
 	private void applyLoadoutModifiers()
 	{
 		long allowance = 0;
@@ -841,6 +1055,13 @@ public class RunManager
 		damageRemainder = 0;
 		bannedStyles.clear();
 		cardNotes.clear();
+		achievementMode = AchievementMode.OFF;
+		stagesWithThreeCurses = 0;
+		riskyStreak = 0;
+		typesCleared.clear();
+		prepDebtEver = false;
+		secondWindSavedThisStage = false;
+		currentIsWildcard = false;
 		loadoutEvaluator.setModifiers(0, false, false, 1.0);
 		stageTicksRemaining = 0;
 		stageTicksTotal = 0;

@@ -96,6 +96,15 @@ Curses add to your score multiplier. Rarer curses are harsher and pay more.
 A style counts as used when you gain its combat XP while fighting a monster (Attack or Strength for Melee).
 No Overheads and Faithless can't be owned together, and neither can Style Lock and One Style.
 
+## Achievements
+
+32 achievements across Depth, Score, Underdog, Curses, Cards, Clutch, Leaderboard and Variety. Most have
+Bronze, Silver and Gold goals. Open **Show achievements** at the bottom of the sidebar to see your progress.
+Unlocks are announced in chat, and **Copy run summary** includes your total.
+
+Achievements are saved on your computer for each account. Practice-bracket runs, and runs where you use a dev
+tool, don't count.
+
 ## Leaderboard runs
 
 Tick **Leaderboard run** in the plugin settings for a run that can be compared with other players:
@@ -116,3 +125,6 @@ This plugin doesn't connect to any server. Run history is stored in your RuneLit
 
 The **Testing** section of the settings has a **Practice** bracket (chickens, cows, goblins, men) and dev
 tools for completing stages instantly. Neither works in leaderboard runs.
+
+Turn on **Achievements in test runs** to let Practice and dev-tool runs unlock achievements into a separate
+test list. Reset it with **Reset test achievements** in the sidebar. Your real achievements aren't touched.

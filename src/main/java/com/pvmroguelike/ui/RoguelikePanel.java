@@ -90,7 +90,9 @@ public class RoguelikePanel extends PluginPanel
 	public RoguelikePanel(RunManager runManager, LoadoutEvaluator loadoutEvaluator, ClientThread clientThread,
 		RoguelikeConfig config, RunHistory runHistory, AchievementManager achievements)
 	{
-		super(false);
+		// Wrapped in a scroll pane: the achievements list is taller than most windows, and an unwrapped panel
+		// makes RuneLite resize the whole client to fit it.
+		super(true);
 		this.achievements = achievements;
 		this.runManager = runManager;
 		this.loadoutEvaluator = loadoutEvaluator;

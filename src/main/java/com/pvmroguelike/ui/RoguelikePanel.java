@@ -155,6 +155,10 @@ public class RoguelikePanel extends PluginPanel
 	/** Re-read RunManager and update the UI. EDT only. */
 	public void refresh()
 	{
+		// Read the version BEFORE the state. If the run changes in between, we build from the newer state but
+		// remember the older version, so the next refresh rebuilds again. Reading them the other way round could
+		// build a stale screen and mark it current, leaving the sidebar stuck until the next state change.
+		int version = runManager.getStructureVersion();
 		RunState state = runManager.getState();
 		Bracket bracket = runManager.getBracket();
 		LoadoutTier tier = runManager.getEffectiveTier();
@@ -178,14 +182,6 @@ public class RoguelikePanel extends PluginPanel
 		String msg = runManager.getStatusMessage();
 		messageLabel.setText(msg == null ? "" : html(escape(msg)));
 
-		int achievementVersion = achievements.getVersion();
-		if (achievementVersion != builtAchievementVersion)
-		{
-			builtAchievementVersion = achievementVersion;
-			rebuildAchievements();
-		}
-
-		int version = runManager.getStructureVersion();
 		if (version != builtVersion)
 		{
 			builtVersion = version;
@@ -198,6 +194,14 @@ public class RoguelikePanel extends PluginPanel
 		else if (state == RunState.CHOOSING_PATH)
 		{
 			updatePrepLabel();
+		}
+
+		// After the action area, so a problem here can never stop the run controls from updating.
+		int achievementVersion = achievements.getVersion();
+		if (achievementVersion != builtAchievementVersion)
+		{
+			builtAchievementVersion = achievementVersion;
+			rebuildAchievements();
 		}
 
 		revalidate();

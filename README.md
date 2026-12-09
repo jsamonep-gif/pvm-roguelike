@@ -128,7 +128,7 @@ Iron Discipline isn't offered in Expedition, since banking already ends the run.
 
 ## Achievements
 
-34 achievements across Depth, Score, Underdog, Curses, Cards, Clutch, Leaderboard, Variety and Expedition. Most have
+39 achievements across Depth, Score, Underdog, Curses, Cards, Clutch, Leaderboard, Variety and Expedition. Most have
 Bronze, Silver and Gold goals. Open **Show achievements** at the bottom of the sidebar to see your progress.
 Unlocks are announced in chat, and **Copy run summary** includes your total.
 

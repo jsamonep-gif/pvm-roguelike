@@ -102,7 +102,7 @@ public final class TaskPool
 				"Scurrius"),
 			kill("INI_E_LESSER", TaskTier.EARLY, TaskRisk.RISKY, "Imp Season", "Lesser demons", 10, 190, 0, NONE,
 				"Lesser demon"),
-			loot("INI_E_LOOT", TaskTier.EARLY, TaskRisk.RISKY, "Scavenger", 150_000, 180),
+			loot("INI_E_LOOT", TaskTier.EARLY, TaskRisk.RISKY, "Scavenger", 100_000, 180),
 			kill("INI_E_ICEGIANT", TaskTier.EARLY, TaskRisk.SAFE, "Frost Bite", "Ice giants", 12, 100, 0, NONE,
 				"Ice giant"),
 			dmg("INI_E_BRAWL", TaskTier.EARLY, TaskRisk.RISKY, "Brawler", 900, 170),
@@ -122,7 +122,7 @@ public final class TaskPool
 				"Green dragon"),
 			kill("INI_M_FANATIC", TaskTier.MID, TaskRisk.RISKY, "Faith Breaker", "Chaos Fanatic", 2, 280, 60, NONE,
 				"Chaos Fanatic"),
-			loot("INI_M_LOOT", TaskTier.MID, TaskRisk.RISKY, "Rummager", 250_000, 260),
+			loot("INI_M_LOOT", TaskTier.MID, TaskRisk.RISKY, "Rummager", 125_000, 260),
 			// Late
 			kill("INI_L_GREATER", TaskTier.LATE, TaskRisk.SAFE, "Demon Hunter", "Greater demons", 12, 200, 0, NONE,
 				"Greater demon"),
@@ -131,7 +131,7 @@ public final class TaskPool
 			dmg("INI_L_DAMAGE", TaskTier.LATE, TaskRisk.SAFE, "Final Round", 1_100, 180),
 			kill("INI_L_SARACHNIS", TaskTier.LATE, TaskRisk.RISKY, "Web of Lies", "Sarachnis", 2, 360, 60, NONE,
 				"Sarachnis"),
-			loot("INI_L_LOOT", TaskTier.LATE, TaskRisk.RISKY, "Treasure Seeker", 400_000, 340),
+			loot("INI_L_LOOT", TaskTier.LATE, TaskRisk.RISKY, "Treasure Seeker", 150_000, 340),
 			kill("INI_L_ARCHAEO", TaskTier.LATE, TaskRisk.RISKY, "Dig Site Dispute", "Crazy Archaeologist", 3, 350,
 				60, NONE, "Crazy archaeologist"),
 			dmg("INI_L_BRAWL", TaskTier.LATE, TaskRisk.RISKY, "Main Event", 1_800, 330)
@@ -149,7 +149,7 @@ public final class TaskPool
 				"Giant Mole"),
 			kill("VET_E_SARACHNIS", TaskTier.EARLY, TaskRisk.RISKY, "Web of Lies", "Sarachnis", 3, 240, 60, NONE,
 				"Sarachnis"),
-			loot("VET_E_LOOT", TaskTier.EARLY, TaskRisk.RISKY, "Fortune Hunter", 600_000, 220),
+			loot("VET_E_LOOT", TaskTier.EARLY, TaskRisk.RISKY, "Fortune Hunter", 300_000, 220),
 			kill("VET_E_KALPHITE", TaskTier.EARLY, TaskRisk.SAFE, "Soldier Ants", "Kalphite soldiers", 15, 120, 0,
 				NONE, "Kalphite Soldier"),
 			dmg("VET_E_BRAWL", TaskTier.EARLY, TaskRisk.RISKY, "Bruiser", 1_600, 200),
@@ -169,7 +169,7 @@ public final class TaskPool
 				TaskRequirements.quests(Quest.REGICIDE), "Zulrah"),
 			kill("VET_M_SCORPIA", TaskTier.MID, TaskRisk.RISKY, "Scorpion Queen", "Scorpia", 2, 320, 90, NONE,
 				"Scorpia"),
-			loot("VET_M_LOOT", TaskTier.MID, TaskRisk.RISKY, "Rich Pickings", 1_000_000, 300),
+			loot("VET_M_LOOT", TaskTier.MID, TaskRisk.RISKY, "Rich Pickings", 400_000, 300),
 			// Late
 			kill("VET_L_NECH", TaskTier.LATE, TaskRisk.SAFE, "Nech Burst", "Nechryael", 25, 210, 0,
 				TaskRequirements.slayer(80), "Nechryael", "Greater Nechryael"),
@@ -180,7 +180,7 @@ public final class TaskPool
 				TaskRequirements.quests(Quest.DRAGON_SLAYER_II), "Vorkath"),
 			kill("VET_L_KBD", TaskTier.LATE, TaskRisk.RISKY, "Dragon's Lair", "King Black Dragon", 3, 360, 60, NONE,
 				"King Black Dragon"),
-			loot("VET_L_LOOT", TaskTier.LATE, TaskRisk.RISKY, "Big Score", 1_500_000, 350),
+			loot("VET_L_LOOT", TaskTier.LATE, TaskRisk.RISKY, "Big Score", 500_000, 350),
 			kill("VET_L_CHAOSELE", TaskTier.LATE, TaskRisk.RISKY, "Elemental Chaos", "Chaos Elemental", 2, 370, 90,
 				NONE, "Chaos Elemental"),
 			kill("VET_L_REVENANT", TaskTier.LATE, TaskRisk.RISKY, "Restless Spirits", "Revenants", 12, 360, 60, NONE,
@@ -202,7 +202,7 @@ public final class TaskPool
 				TaskRequirements.quests(Quest.DRAGON_SLAYER_II), "Vorkath"),
 			kill("GM_E_KQ", TaskTier.EARLY, TaskRisk.RISKY, "Hive Queen", "Kalphite Queen", 3, 270, 90, NONE,
 				"Kalphite Queen"),
-			loot("GM_E_LOOT", TaskTier.EARLY, TaskRisk.RISKY, "High Roller", 3_000_000, 260),
+			loot("GM_E_LOOT", TaskTier.EARLY, TaskRisk.RISKY, "High Roller", 750_000, 260),
 			kill("GM_E_BRUTALBLACK", TaskTier.EARLY, TaskRisk.SAFE, "Brutal Force", "Brutal black dragons", 10, 140,
 				0, NONE, "Brutal black dragon"),
 			dmg("GM_E_BRAWL", TaskTier.EARLY, TaskRisk.RISKY, "Onslaught", 2_400, 240),
@@ -218,7 +218,7 @@ public final class TaskPool
 				TaskRequirements.quests(Quest.DESERT_TREASURE_II__THE_FALLEN_EMPIRE), "Vardorvis"),
 			kill("GM_M_WILDY", TaskTier.MID, TaskRisk.RISKY, "Wilderness Hunt", "wilderness bosses", 2, 340, 60,
 				NONE, WILDY_BOSSES),
-			loot("GM_M_LOOT", TaskTier.MID, TaskRisk.RISKY, "Windfall", 5_000_000, 320),
+			loot("GM_M_LOOT", TaskTier.MID, TaskRisk.RISKY, "Windfall", 1_000_000, 320),
 			// Late
 			kill("GM_L_DARKBEAST", TaskTier.LATE, TaskRisk.SAFE, "Into the Dark", "Dark beasts", 15, 240, 0,
 				TaskRequirements.slayer(90).andQuests(Quest.MOURNINGS_END_PART_II), "Dark beast"),
@@ -233,7 +233,7 @@ public final class TaskPool
 				TaskRequirements.slayer(92), "Araxxor"),
 			kill("GM_L_DUKE", TaskTier.LATE, TaskRisk.RISKY, "Rude Awakening", "Duke Sucellus", 2, 420, 90,
 				TaskRequirements.quests(Quest.DESERT_TREASURE_II__THE_FALLEN_EMPIRE), "Duke Sucellus"),
-			loot("GM_L_LOOT", TaskTier.LATE, TaskRisk.RISKY, "Jackpot", 8_000_000, 400),
+			loot("GM_L_LOOT", TaskTier.LATE, TaskRisk.RISKY, "Jackpot", 1_250_000, 400),
 			dmg("GM_L_BRAWL", TaskTier.LATE, TaskRisk.RISKY, "Annihilation", 4_200, 380)
 		);
 	}

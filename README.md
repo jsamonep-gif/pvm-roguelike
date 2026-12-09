@@ -148,6 +148,10 @@ Tick **Leaderboard run** on the sidebar's start screen for a run that can be com
 When a run ends, **Copy run summary** puts a stage-by-stage summary on your clipboard, ready to paste into
 Discord. Your personal bests are saved locally for each account.
 
+**Copy as image** makes a picture of the run (score, depth, gear tier, stage-by-stage bars and cards), copies it
+to your clipboard and saves it in RuneLite's screenshots folder under "PvM Roguelike". Your character name is
+left off unless you turn on **Show name on run image** in the settings.
+
 ## Privacy
 
 This plugin doesn't connect to any server. Run history is stored in your RuneLite settings on your computer.

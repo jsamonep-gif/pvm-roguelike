@@ -11,6 +11,13 @@ import com.pvmroguelike.data.WeeklySeed;
 import com.pvmroguelike.model.RunMode;
 import com.pvmroguelike.model.RunRecord;
 import java.awt.Toolkit;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import javax.imageio.ImageIO;
+import net.runelite.client.RuneLite;
 import java.awt.datatransfer.StringSelection;
 import java.time.Duration;
 import java.time.Instant;
@@ -514,12 +521,40 @@ public class RoguelikePanel extends PluginPanel
 				copy.setText("Copied to clipboard!");
 			});
 			actionArea.add(copy);
+			actionArea.add(Box.createVerticalStrut(4));
+			JButton image = edtButton("Copy as image", null);
+			image.addActionListener(e -> image.setText(copyRunImage(record)));
+			actionArea.add(image);
 			actionArea.add(Box.createVerticalStrut(8));
 		}
 
 		actionArea.add(button("Play Again", () -> runManager.startRun()));
 		actionArea.add(Box.createVerticalStrut(4));
 		actionArea.add(button("Back to Idle", runManager::resetToIdle));
+	}
+
+	/** Put the run card on the clipboard and save a copy to RuneLite's screenshots folder. EDT only. */
+	private String copyRunImage(RunRecord record)
+	{
+		BufferedImage img = RunCard.render(record, config.shareCardShowName(), FontManager.getRunescapeFont(),
+			FontManager.getRunescapeBoldFont());
+		Toolkit.getDefaultToolkit().getSystemClipboard().setContents(RunCard.transferable(img), null);
+		try
+		{
+			File dir = new File(RuneLite.SCREENSHOT_DIR, "PvM Roguelike");
+			if (dir.isDirectory() || dir.mkdirs())
+			{
+				String name = "run " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss"))
+					+ ".png";
+				ImageIO.write(img, "png", new File(dir, name));
+				return "Image copied and saved";
+			}
+		}
+		catch (IOException ex)
+		{
+			// The clipboard copy still worked.
+		}
+		return "Image copied to clipboard";
 	}
 
 	/** Personal bests for the selected mode, one line per bracket that has a record. */

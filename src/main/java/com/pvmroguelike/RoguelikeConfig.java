@@ -233,6 +233,17 @@ public interface RoguelikeConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "shareCardShowName",
+		name = "Show name on run image",
+		description = "Include your character name on the picture made by \"Copy as image\".",
+		position = 7
+	)
+	default boolean shareCardShowName()
+	{
+		return false;
+	}
+
+	@ConfigItem(
 		keyName = "testAchievements",
 		name = "Achievements in test runs",
 		description = "Practice and dev-tool runs unlock achievements into a separate test list, which you can reset "

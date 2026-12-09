@@ -11,12 +11,9 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.util.Arrays;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +28,6 @@ import net.runelite.api.Prayer;
 import net.runelite.api.Skill;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.MenuOptionClicked;
-import net.runelite.api.widgets.Widget;
 import net.runelite.client.util.Text;
 import net.runelite.api.events.ActorDeath;
 import net.runelite.api.events.GameStateChanged;
@@ -102,10 +98,6 @@ public class RoguelikePlugin extends Plugin
 	private RoguelikePanel panel;
 	/** Last seen XP per combat skill, to tell which style the player is attacking with. */
 	private final Map<Skill, Integer> lastXp = new EnumMap<>(Skill.class);
-	/** House servants; one mentioning the bank means a bank trip (Expedition). */
-	private static final Set<String> SERVANTS = new HashSet<>(Arrays.asList(
-		"rick", "maid", "cook", "butler", "demon butler"));
-	private String lastServantLine;
 	private NavigationButton navButton;
 
 	@Provides
@@ -200,34 +192,7 @@ public class RoguelikePlugin extends Plugin
 				|| client.isPrayerActive(Prayer.PROTECT_FROM_MELEE);
 			runManager.onPrayers(any, overhead);
 		}
-		if (runManager.isExpeditionLocked())
-		{
-			checkServantBankTrip();
-		}
 		runManager.onGameTick();
-	}
-
-	/** Expedition: a house servant talking about the bank means they're fetching or depositing for you. */
-	private void checkServantBankTrip()
-	{
-		Widget name = client.getWidget(InterfaceID.ChatLeft.NAME);
-		Widget text = client.getWidget(InterfaceID.ChatLeft.TEXT);
-		if (name == null || text == null || name.isHidden() || text.isHidden())
-		{
-			lastServantLine = null;
-			return;
-		}
-		String speaker = Text.removeTags(name.getText()).toLowerCase(Locale.ROOT).trim();
-		String line = Text.removeTags(text.getText()).toLowerCase(Locale.ROOT);
-		if (line.equals(lastServantLine))
-		{
-			return;
-		}
-		lastServantLine = line;
-		if (SERVANTS.contains(speaker) && line.contains("bank"))
-		{
-			runManager.onExpeditionViolation("your servant made a bank trip.");
-		}
 	}
 
 	@Subscribe

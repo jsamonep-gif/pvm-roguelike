@@ -96,15 +96,16 @@ Curses add to your score multiplier. Rarer curses are harsher and pay more.
 A style counts as used when you gain its combat XP while fighting a monster (Attack or Strength for Melee).
 No Overheads and Faithless can't be owned together, and neither can Style Lock and One Style.
 
-## Expedition mode (bankless)
+## Expedition mode (bankless, beta)
 
-Set **Run mode** to **Expedition** in the plugin settings for a bankless run.
+Set **Run mode** to **Expedition (beta)** in the plugin settings for a bankless run. It's still being tested,
+so please report anything that ends a run when it shouldn't.
 
 - **Pack your bag:** before Stage 1 the bank stays open with no clock. Once you choose your first path, the
   bank locks for the rest of the run.
 - **After that, these end the run:** opening a bank, deposit box or group storage; the Grand Exchange; a
-  player trade; drinking from a restoration pool; house costume-room storage; or sending a house servant to
-  the bank.
+  player trade; drinking from a restoration pool; or house costume-room storage.
+- **Honor rule:** don't send a house servant to the bank. The plugin can't reliably detect it.
 - **Allowed:** teleports you packed, your house's portals, jewellery box, fairy ring and spirit tree, picking
   up loot, and shops.
 - **Scoring and timers:** +0.5x score on every stage, +1:00 travel time on every stage timer, and 1:00 free

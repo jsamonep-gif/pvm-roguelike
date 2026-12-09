@@ -251,8 +251,9 @@ public class RoguelikePanel extends PluginPanel
 		if (expedition)
 		{
 			JLabel info = wrapText("Bankless: pack your bag before Stage 1. After that, banks, the Grand Exchange, "
-				+ "trading, restoration pools and house storage end the run. +0.5x score, +1:00 travel time per "
-				+ "stage, 1:00 to choose each path.");
+				+ "trading, restoration pools and house storage end the run. Honor rule: no servant bank trips. "
+				+ "+0.5x score, +1:00 travel time per stage, 1:00 to choose each path. Expedition is in beta: "
+				+ "please report anything odd.");
 			info.setForeground(BOON_COLOR);
 			actionArea.add(info);
 			actionArea.add(Box.createVerticalStrut(6));

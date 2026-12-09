@@ -11,10 +11,19 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum RunMode
 {
-	STANDARD("Standard", 0.0),
-	EXPEDITION("Expedition", 0.5);
+	STANDARD("Standard", 0.0, false),
+	EXPEDITION("Expedition", 0.5, true);
 
 	private final String displayName;
 	/** Added to every stage's score multiplier. */
 	private final double multiplierBonus;
+	/** Still being tested; shown as "(beta)" in the settings. */
+	private final boolean beta;
+
+	/** Shown in the settings dropdown. */
+	@Override
+	public String toString()
+	{
+		return beta ? displayName + " (beta)" : displayName;
+	}
 }

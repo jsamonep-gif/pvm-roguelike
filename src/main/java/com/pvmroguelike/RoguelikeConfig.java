@@ -31,9 +31,10 @@ public interface RoguelikeConfig extends Config
 	@ConfigItem(
 		keyName = "runMode",
 		name = "Run mode",
-		description = "Expedition: pack your bag before Stage 1, then banking, trading, the Grand Exchange, "
-			+ "restoration pools and house storage end the run. +0.5x score, a 1:00 travel allowance per stage, "
-			+ "1:00 to choose a path, and its own personal bests and leaderboard seeds. Applies to the next run.",
+		description = "Expedition (beta): pack your bag before Stage 1, then banking, trading, the Grand Exchange, "
+			+ "restoration pools and house storage end the run. Honor rule: don't send house servants to the bank. "
+			+ "+0.5x score, a 1:00 travel allowance per stage, 1:00 to choose a path, and its own personal bests "
+			+ "and leaderboard seeds. Applies to the next run.",
 		position = 31,
 		section = modeSection
 	)

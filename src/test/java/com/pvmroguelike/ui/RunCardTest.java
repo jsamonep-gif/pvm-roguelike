@@ -8,11 +8,9 @@ import com.pvmroguelike.model.StageResult;
 import com.pvmroguelike.model.TaskRisk;
 import com.pvmroguelike.model.TaskTier;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import javax.imageio.ImageIO;
 import net.runelite.client.ui.FontManager;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
@@ -21,7 +19,7 @@ import static org.junit.Assert.assertTrue;
 public class RunCardTest
 {
 	@Test
-	public void rendersASampleRun() throws Exception
+	public void rendersASampleRun()
 	{
 		List<StageResult> stages = new ArrayList<>();
 		long[] scores = {420, 560, 500, 780, 900, 1040, 990, 1330, 1480, 1900};
@@ -43,9 +41,6 @@ public class RunCardTest
 		BufferedImage img = RunCard.render(r, false, FontManager.getRunescapeFont(), FontManager.getRunescapeBoldFont());
 		assertEquals(880, img.getWidth());
 		assertTrue(img.getHeight() > 300 && img.getHeight() < 1200);
-		File out = new File("build/run-card-sample.png");
-		out.getParentFile().mkdirs();
-		ImageIO.write(img, "png", out);
 
 		// An empty run still renders.
 		RunRecord empty = RunRecord.builder().ranked(false).seedLabel("00000000").bracket(Bracket.INITIATE)

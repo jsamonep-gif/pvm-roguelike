@@ -1,9 +1,9 @@
 package com.pvmroguelike.data;
 
+import com.google.common.base.Charsets;
 import com.pvmroguelike.model.Bracket;
 import com.pvmroguelike.model.RunMode;
 import com.pvmroguelike.model.RunRules;
-import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -80,7 +80,7 @@ public final class WeeklySeed
 	static long fnv1a64(String s)
 	{
 		long hash = 0xcbf29ce484222325L;
-		for (byte b : s.getBytes(StandardCharsets.UTF_8))
+		for (byte b : s.getBytes(Charsets.UTF_8))
 		{
 			hash ^= (b & 0xff);
 			hash *= 0x100000001b3L;

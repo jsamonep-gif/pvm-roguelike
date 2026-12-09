@@ -80,7 +80,21 @@ public enum Card
 	FAITHLESS("Faithless", CardRarity.LEGENDARY, CardEffect.FAITHLESS, 1, false, 0.6,
 		"+0.6x score. Activating any prayer ends the run."),
 	ONE_STYLE("One Style", CardRarity.LEGENDARY, CardEffect.ONE_STYLE, 1, false, 0.8,
-		"+0.8x score. Only one combat style (shown when drafted) is allowed.");
+		"+0.8x score. Only one combat style (shown when drafted) is allowed."),
+
+	// ---------- Expedition only (appended so Standard draws stay identical) ----------
+	SCAVENGER("Scavenger", CardRarity.COMMON, CardEffect.SCAVENGER, 2.0, true, 0,
+		"Your next loot task counts drops at double value.", RunMode.EXPEDITION),
+	PATHFINDER("Pathfinder", CardRarity.RARE, CardEffect.PATHFINDER, 60, true, 0,
+		"+1:00 travel allowance on every future stage. Stacks.", RunMode.EXPEDITION),
+	SANCTUARY("Sanctuary", CardRarity.RARE, CardEffect.SANCTUARY, 1, true, 0,
+		"Use a restoration pool once without ending the run.", RunMode.EXPEDITION),
+	SUPPLY_CACHE("Supply Cache", CardRarity.RARE, CardEffect.SUPPLY_CACHE, 1, true, 0,
+		"Open a bank once without ending the run.", RunMode.EXPEDITION),
+	RATIONING("Rationing", CardRarity.COMMON, CardEffect.RATIONING, 10, false, 0.2,
+		"+0.2x score. Future timers +1:00, but each food you eat takes 10s off the clock.", RunMode.EXPEDITION),
+	LOST("Lost", CardRarity.COMMON, CardEffect.LOST, 1, false, 0.3,
+		"+0.3x score. You lose your travel allowance.", RunMode.EXPEDITION);
 
 	private final String displayName;
 	private final CardRarity rarity;
@@ -91,10 +105,19 @@ public enum Card
 	/** Permanent additive score multiplier bonus granted on pick. */
 	private final double multiplierBonus;
 	private final String description;
+	/** Only offered in this mode, or in every mode if null. */
+	private final RunMode onlyMode;
 
 	Card(String displayName, CardRarity rarity, CardEffect effect, double value, boolean stackable,
 		double multiplierBonus, String description)
 	{
+		this(displayName, rarity, effect, value, stackable, multiplierBonus, description, null);
+	}
+
+	Card(String displayName, CardRarity rarity, CardEffect effect, double value, boolean stackable,
+		double multiplierBonus, String description, RunMode onlyMode)
+	{
+		this.onlyMode = onlyMode;
 		this.displayName = displayName;
 		this.rarity = rarity;
 		this.effect = effect;
@@ -102,6 +125,17 @@ public enum Card
 		this.stackable = stackable;
 		this.multiplierBonus = multiplierBonus;
 		this.description = description;
+	}
+
+	/** Whether this card can be offered in a run of the given mode. */
+	public boolean isAvailableIn(RunMode mode)
+	{
+		if (onlyMode != null)
+		{
+			return onlyMode == mode;
+		}
+		// Banking already ends an Expedition, so Iron Discipline would be free points.
+		return !(effect == CardEffect.IRON_DISCIPLINE && mode == RunMode.EXPEDITION);
 	}
 
 	public CardType getType()
@@ -125,6 +159,12 @@ public enum Card
 			case STYLE_LOCK:
 			case ONE_STYLE:
 				return "style";
+			case FASTING:
+			case RATIONING:
+				return "food";
+			case PATHFINDER:
+			case LOST:
+				return "travel";
 			default:
 				return null;
 		}

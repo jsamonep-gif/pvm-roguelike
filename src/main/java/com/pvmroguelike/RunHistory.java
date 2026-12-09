@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
 import com.google.gson.reflect.TypeToken;
 import com.pvmroguelike.model.Bracket;
+import com.pvmroguelike.model.RunMode;
 import com.pvmroguelike.model.RunRecord;
 import com.pvmroguelike.model.RunRules;
 import java.lang.reflect.Type;
@@ -78,7 +79,7 @@ public class RunHistory
 			log.warn("No account set; run not saved");
 			return false;
 		}
-		Optional<RunRecord> previousBest = best(record.isRanked(), record.getBracket());
+		Optional<RunRecord> previousBest = best(record.isRanked(), record.getModeOrStandard(), record.getBracket());
 		boolean newBest = record.getScore() > 0
 			&& (!previousBest.isPresent() || record.getScore() > previousBest.get().getScore());
 
@@ -102,17 +103,17 @@ public class RunHistory
 		return newBest;
 	}
 
-	/** Best run for a mode/bracket. Ranked bests only count the current ruleset version. */
-	public synchronized Optional<RunRecord> best(boolean ranked, Bracket bracket)
+	/** Best run for leaderboard/casual, run mode and bracket. Ranked bests only count the current ruleset version. */
+	public synchronized Optional<RunRecord> best(boolean ranked, RunMode mode, Bracket bracket)
 	{
-		return bestMatching(r -> r.isRanked() == ranked && r.getBracket() == bracket
+		return bestMatching(r -> r.isRanked() == ranked && r.getBracket() == bracket && r.getModeOrStandard() == mode
 			&& (!ranked || r.getRulesetVersion() == RunRules.RANKED_RULESET_VERSION));
 	}
 
-	/** Best ranked run for a bracket in a given week. */
-	public synchronized Optional<RunRecord> weeklyBest(String weekId, Bracket bracket)
+	/** Best ranked run for a mode and bracket in a given week. */
+	public synchronized Optional<RunRecord> weeklyBest(String weekId, RunMode mode, Bracket bracket)
 	{
-		return bestMatching(r -> r.isRanked() && r.getBracket() == bracket
+		return bestMatching(r -> r.isRanked() && r.getBracket() == bracket && r.getModeOrStandard() == mode
 			&& r.getRulesetVersion() == RunRules.RANKED_RULESET_VERSION
 			&& Objects.equals(r.getWeekId(), weekId));
 	}
@@ -125,7 +126,8 @@ public class RunHistory
 	private static boolean isBestOfItsKind(RunRecord r, List<RunRecord> all)
 	{
 		return all.stream()
-			.filter(o -> o.isRanked() == r.isRanked() && o.getBracket() == r.getBracket())
+			.filter(o -> o.isRanked() == r.isRanked() && o.getBracket() == r.getBracket()
+				&& o.getModeOrStandard() == r.getModeOrStandard())
 			.noneMatch(o -> o.getScore() > r.getScore());
 	}
 

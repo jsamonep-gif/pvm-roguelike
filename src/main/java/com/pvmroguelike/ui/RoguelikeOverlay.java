@@ -69,7 +69,12 @@ public class RoguelikeOverlay extends OverlayPanel
 			case CHOOSING_PATH:
 				panelComponent.getChildren().add(LineComponent.builder()
 					.left("Choose a path in the sidebar").leftColor(Color.LIGHT_GRAY).build());
-				if (runManager.isPrepPenaltyEnabled())
+				if (runManager.isPacking())
+				{
+					panelComponent.getChildren().add(LineComponent.builder().left("Packing")
+						.right("bank open").rightColor(PREP_FREE).build());
+				}
+				else if (runManager.isPrepPenaltyEnabled())
 				{
 					int free = runManager.getPrepFreeSecondsLeft();
 					panelComponent.getChildren().add(free > 0

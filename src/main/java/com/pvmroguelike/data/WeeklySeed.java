@@ -1,6 +1,7 @@
 package com.pvmroguelike.data;
 
 import com.pvmroguelike.model.Bracket;
+import com.pvmroguelike.model.RunMode;
 import com.pvmroguelike.model.RunRules;
 import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
@@ -44,9 +45,20 @@ public final class WeeklySeed
 		return Duration.between(utc, nextMonday);
 	}
 
-	/** Seed for a ranked run in the given week and bracket. */
+	/** Seed for a ranked Standard run. */
 	public static long seedFor(String weekId, Bracket bracket)
 	{
+		return seedFor(weekId, bracket, RunMode.STANDARD);
+	}
+
+	/** Seed for a ranked run. Standard seeds are unchanged from before modes existed. */
+	public static long seedFor(String weekId, Bracket bracket, RunMode mode)
+	{
+		if (mode == RunMode.EXPEDITION)
+		{
+			return fnv1a64("pvm-roguelike|ruleset-" + RunRules.RANKED_RULESET_VERSION + "|" + weekId + "|"
+				+ bracket.name() + "|EXPEDITION");
+		}
 		return fnv1a64("pvm-roguelike|ruleset-" + RunRules.RANKED_RULESET_VERSION + "|" + weekId + "|" + bracket.name());
 	}
 

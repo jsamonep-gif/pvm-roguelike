@@ -22,5 +22,12 @@ public enum CardEffect
 	STYLE_LOCK,      // one combat style banned
 	ONE_STYLE,       // only one combat style allowed
 	NO_OVERHEADS,    // protection prayers end the run
-	FAITHLESS        // any prayer ends the run
+	FAITHLESS,       // any prayer ends the run
+	// Expedition only
+	SCAVENGER,       // value = loot multiplier on your next loot task
+	PATHFINDER,      // value = extra travel seconds per stage
+	SANCTUARY,       // one restoration pool use allowed
+	SUPPLY_CACHE,    // one bank visit allowed
+	RATIONING,       // value = seconds lost per food eaten; timers +60s
+	LOST             // no travel allowance
 }

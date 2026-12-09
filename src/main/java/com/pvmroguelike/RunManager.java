@@ -10,6 +10,7 @@ import com.pvmroguelike.model.CardEffect;
 import com.pvmroguelike.model.CardRarity;
 import com.pvmroguelike.model.CombatStyle;
 import com.pvmroguelike.model.LoadoutTier;
+import com.pvmroguelike.model.RunMode;
 import com.pvmroguelike.model.RunRecord;
 import com.pvmroguelike.model.RunRules;
 import com.pvmroguelike.model.RunState;
@@ -112,6 +113,12 @@ public class RunManager
 	private boolean prepDebtEver;
 	private boolean secondWindSavedThisStage;
 	private boolean currentIsWildcard;
+
+	// ---- Expedition
+	/** True once the first path is chosen: from then on the bank is locked in Expedition runs. */
+	private boolean embarked;
+	private int pendingScavenger;
+	private boolean scavengerActive;
 	private int stageTicksRemaining;
 	private int stageTicksTotal;
 	private LoadoutTier lastLockedTier;
@@ -176,7 +183,7 @@ public class RunManager
 		boolean ranked = config.rankedRun();
 
 		resetFields();
-		rules = ranked ? RunRules.RANKED : RunRules.fromConfig(config);
+		rules = (ranked ? RunRules.RANKED : RunRules.fromConfig(config)).withMode(config.runMode());
 		loadoutEvaluator.setForceGearOnly(rules.isInventoryGearOnly());
 		playerName = local.getName();
 
@@ -189,7 +196,7 @@ public class RunManager
 		if (ranked)
 		{
 			weekId = WeeklySeed.weekId(Instant.now());
-			runSeed = WeeklySeed.seedFor(weekId, bracket);
+			runSeed = WeeklySeed.seedFor(weekId, bracket, rules.getModeOrStandard());
 		}
 		else
 		{
@@ -216,8 +223,10 @@ public class RunManager
 
 		generatePathChoices(Collections.emptySet());
 		enterChoosingPath();
-		statusMessage = (ranked ? "Leaderboard run (week " + weekId + ")" : "Run")
-			+ " started as " + bracket.getDisplayName() + " (Cb " + combat + ", Slayer " + slayer + ").";
+		String modeName = rules.isExpedition() ? "Expedition" : "Run";
+		statusMessage = (ranked ? "Leaderboard " + modeName.toLowerCase() + " (week " + weekId + ")" : modeName)
+			+ " started as " + bracket.getDisplayName() + " (Cb " + combat + ", Slayer " + slayer + ")."
+			+ (rules.isExpedition() ? " Pack your bag: the bank locks when you choose your first path." : "");
 		announcer.accept(statusMessage);
 		notifyChange(true);
 		return true;
@@ -236,6 +245,13 @@ public class RunManager
 		secondWindSavedThisStage = false;
 		lastPrepDebtSeconds = computePrepDebtSeconds();
 		prepDebtEver |= lastPrepDebtSeconds > 0;
+		embarked = true;
+		scavengerActive = false;
+		if (pendingScavenger > 0 && currentTask.getType() == TaskType.LOOT_VALUE)
+		{
+			pendingScavenger--;
+			scavengerActive = true;
+		}
 		int seconds = Math.max(ABSOLUTE_MIN_STAGE_SECONDS, computeStageSeconds(currentTask) - lastPrepDebtSeconds);
 		stageTicksTotal = (int) Math.ceil(seconds / SECONDS_PER_TICK);
 		stageTicksRemaining = stageTicksTotal;
@@ -308,6 +324,9 @@ public class RunManager
 				break;
 			case GLASS_CANNON:
 				timePenaltySeconds += (int) card.getValue();
+				break;
+			case SCAVENGER:
+				pendingScavenger++;
 				break;
 			case STYLE_LOCK:
 			{
@@ -441,6 +460,80 @@ public class RunManager
 		}
 	}
 
+	// ------------------------------------------------------------------ Expedition
+
+	/** True while an Expedition run is past packing: banking, trading and resting now end it. */
+	public synchronized boolean isExpeditionLocked()
+	{
+		return rules.isExpedition() && embarked && state.isRunActive();
+	}
+
+	/** True while an Expedition is in its packing phase (bank open, no clock). */
+	public synchronized boolean isPacking()
+	{
+		return rules.isExpedition() && !embarked && state == RunState.CHOOSING_PATH;
+	}
+
+	/** A bank, deposit box or group storage opened. A Supply Cache covers one visit. */
+	public synchronized void onBankOpened(String what)
+	{
+		if (!isExpeditionLocked())
+		{
+			return;
+		}
+		if (activeCards.remove(Card.SUPPLY_CACHE))
+		{
+			statusMessage = "Supply Cache used: " + what + " opened.";
+			announcer.accept(statusMessage);
+			notifyChange(true);
+			return;
+		}
+		gameOver("Expedition broken: " + what + " opened.");
+	}
+
+	/** Grand Exchange, trade, house storage or a servant's bank trip. Nothing excuses these. */
+	public synchronized void onExpeditionViolation(String what)
+	{
+		if (isExpeditionLocked())
+		{
+			gameOver("Expedition broken: " + what);
+		}
+	}
+
+	/** Clicked to drink from a restoration pool. A Sanctuary covers one use. */
+	public synchronized void onPoolUsed()
+	{
+		if (!isExpeditionLocked())
+		{
+			return;
+		}
+		if (activeCards.remove(Card.SANCTUARY))
+		{
+			statusMessage = "Sanctuary used: rest well.";
+			announcer.accept(statusMessage);
+			notifyChange(true);
+			return;
+		}
+		gameOver("Expedition broken: you rested at a restoration pool.");
+	}
+
+	/** Ate food (Rationing costs time). Fasting is handled as a curse violation by the plugin. */
+	public synchronized void onFoodEaten()
+	{
+		if (state != RunState.IN_STAGE || !has(CardEffect.RATIONING))
+		{
+			return;
+		}
+		int ticks = (int) Math.ceil(strongest(CardEffect.RATIONING) / SECONDS_PER_TICK);
+		stageTicksRemaining = Math.max(1, stageTicksRemaining - ticks);
+		notifyChange(false);
+	}
+
+	public synchronized RunMode getRunMode()
+	{
+		return rules.getModeOrStandard();
+	}
+
 	/** Combat XP gained in a style while fighting (Style Lock / One Style). */
 	public synchronized void onCombatStyleUsed(CombatStyle style)
 	{
@@ -548,7 +641,8 @@ public class RunManager
 		}
 		if (currentTask.getType() == TaskType.LOOT_VALUE && currentTask.matchesTarget(npcName))
 		{
-			long counted = Math.round(gpValue * Math.max(1.0, strongest(CardEffect.LOOT_BOOST)));
+			double factor = Math.max(1.0, strongest(CardEffect.LOOT_BOOST)) * (scavengerActive ? 2.0 : 1.0);
+			long counted = Math.round(gpValue * factor);
 			currentTask.addProgress(counted);
 			checkStageComplete();
 		}
@@ -643,9 +737,9 @@ public class RunManager
 
 	private int computePrepDebtSeconds()
 	{
-		if (!rules.isPrepPenaltyEnabled())
+		if (!rules.isPrepPenaltyEnabled() || (rules.isExpedition() && !embarked))
 		{
-			return 0;
+			return 0; // Expedition packing before Stage 1 has no clock
 		}
 		int overtime = Math.max(0, prepElapsedSeconds() - rules.getPrepGraceSeconds());
 		int debt = (int) ((long) overtime * rules.getPrepPenaltyPercent() / 100);
@@ -694,7 +788,7 @@ public class RunManager
 
 		int secondsLeft = (int) Math.floor(stageTicksRemaining * SECONDS_PER_TICK);
 		int timeBonus = secondsLeft; // 1 point per second left
-		double multiplier = lastLockedTier.getMultiplier() + curseBonus;
+		double multiplier = lastLockedTier.getMultiplier() + curseBonus + rules.getModeOrStandard().getMultiplierBonus();
 		long score = Math.round((currentTask.getPoints() + timeBonus) * multiplier);
 
 		results.add(new StageResult(stage, currentTask.getId(), currentTask.getName(), currentTask.getRisk(),
@@ -726,6 +820,7 @@ public class RunManager
 			.weekId(weekId)
 			.seedLabel(WeeklySeed.label(runSeed))
 			.bracket(bracket)
+			.mode(rules.getModeOrStandard())
 			.playerName(playerName)
 			.stagesCleared(results.size())
 			.score(totalScore)
@@ -736,7 +831,7 @@ public class RunManager
 			.stages(new ArrayList<>(results))
 			.build();
 		Optional<RunRecord> previousWeekly = rules.isRanked() && weekId != null
-			? runHistory.weeklyBest(weekId, bracket)
+			? runHistory.weeklyBest(weekId, rules.getModeOrStandard(), bracket)
 			: Optional.empty();
 		lastRecordWasBest = runHistory.add(lastRecord);
 		trackRunEnd(previousWeekly);
@@ -765,10 +860,11 @@ public class RunManager
 	 */
 	private List<Card> drawCards()
 	{
-		return drawCards(new Random(WeeklySeed.derive(runSeed, "cards", stage, 0)), stage, activeCards);
+		return drawCards(new Random(WeeklySeed.derive(runSeed, "cards", stage, 0)), stage, activeCards,
+			rules.getModeOrStandard());
 	}
 
-	static List<Card> drawCards(Random random, int stage, List<Card> owned)
+	static List<Card> drawCards(Random random, int stage, List<Card> owned, RunMode mode)
 	{
 		List<Card> picks = new ArrayList<>(DRAFT_SIZE);
 		Set<CardEffect> shown = EnumSet.noneOf(CardEffect.class);
@@ -785,7 +881,8 @@ public class RunManager
 				List<Card> candidates = new ArrayList<>();
 				for (Card c : Card.values())
 				{
-					if (c.getRarity() == rarity && !shown.contains(c.getEffect()) && c.isDraftable(owned))
+					if (c.getRarity() == rarity && c.isAvailableIn(mode) && !shown.contains(c.getEffect())
+						&& c.isDraftable(owned))
 					{
 						candidates.add(c);
 					}
@@ -875,6 +972,14 @@ public class RunManager
 				break;
 		}
 		achievements.add(Achievement.MARATHON, 1, test);
+		if (rules.isExpedition())
+		{
+			achievements.record(Achievement.EXPEDITION_DIVER, stage, test);
+			if (!loadoutEvaluator.hasFoodInInventory())
+			{
+				achievements.grant(Achievement.LIVING_OFF_THE_LAND, test);
+			}
+		}
 		achievements.record(Achievement.HIGH_SCORER, totalScore, test);
 		achievements.record(Achievement.BIG_STAGE, stageScore, test);
 		achievements.add(Achievement.CAREER_POINTS, stageScore, test);
@@ -1024,8 +1129,24 @@ public class RunManager
 	{
 		int base = rules.getBaseStageSeconds() - (stage - 1) * rules.getSecondsLostPerStage();
 		base = Math.max(rules.getMinimumStageSeconds(), base);
-		int total = base + chronoBonusSeconds - timePenaltySeconds + task.getTimeModifierSeconds();
+		int total = base + chronoBonusSeconds - timePenaltySeconds + task.getTimeModifierSeconds() + travelSeconds();
+		if (has(CardEffect.RATIONING))
+		{
+			total += 60;
+		}
 		return Math.max(ABSOLUTE_MIN_STAGE_SECONDS, total);
+	}
+
+	/** Expedition travel allowance: the mode's base plus Pathfinder, or nothing with Lost. */
+	private int travelSeconds()
+	{
+		if (has(CardEffect.LOST))
+		{
+			return 0;
+		}
+		int pathfinder = activeCards.stream().filter(c -> c.getEffect() == CardEffect.PATHFINDER)
+			.mapToInt(c -> (int) c.getValue()).sum();
+		return rules.getTravelSeconds() + pathfinder;
 	}
 
 	/** Preview of the time limit the given choice would get, before prep debt (for the panel). */
@@ -1062,6 +1183,9 @@ public class RunManager
 		prepDebtEver = false;
 		secondWindSavedThisStage = false;
 		currentIsWildcard = false;
+		embarked = false;
+		pendingScavenger = 0;
+		scavengerActive = false;
 		loadoutEvaluator.setModifiers(0, false, false, 1.0);
 		stageTicksRemaining = 0;
 		stageTicksTotal = 0;
@@ -1272,6 +1396,6 @@ public class RunManager
 
 	public synchronized double getEffectiveMultiplier()
 	{
-		return getEffectiveTier().getMultiplier() + curseBonus;
+		return getEffectiveTier().getMultiplier() + curseBonus + rules.getModeOrStandard().getMultiplierBonus();
 	}
 }

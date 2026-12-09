@@ -183,6 +183,35 @@ public class LoadoutEvaluator
 		return getCurrentValue();
 	}
 
+	/** True if the inventory holds anything with an "Eat" option. Client thread only. */
+	public boolean hasFoodInInventory()
+	{
+		ItemContainer inventory = client.getItemContainer(INVENTORY_CONTAINER_ID);
+		if (inventory == null)
+		{
+			return false;
+		}
+		for (Item item : inventory.getItems())
+		{
+			if (item.getId() <= 0)
+			{
+				continue;
+			}
+			String[] actions = itemManager.getItemComposition(item.getId()).getInventoryActions();
+			if (actions != null)
+			{
+				for (String a : actions)
+				{
+					if ("eat".equalsIgnoreCase(a))
+					{
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
 	/** Apply the run's card modifiers. Pass (0, false, false, 1.0) to clear. */
 	public void setModifiers(long allowance, boolean heirloom, boolean silverSpoon, double valueFactor)
 	{

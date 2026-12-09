@@ -1,5 +1,6 @@
 package com.pvmroguelike;
 
+import com.pvmroguelike.model.RunMode;
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
@@ -19,6 +20,27 @@ public interface RoguelikeConfig extends Config
 		closedByDefault = true
 	)
 	String testingSection = "testing";
+
+	@ConfigSection(
+		name = "Run mode",
+		description = "Standard, or Expedition: a bankless run.",
+		position = 30
+	)
+	String modeSection = "mode";
+
+	@ConfigItem(
+		keyName = "runMode",
+		name = "Run mode",
+		description = "Expedition: pack your bag before Stage 1, then banking, trading, the Grand Exchange, "
+			+ "restoration pools and house storage end the run. +0.5x score, a 1:00 travel allowance per stage, "
+			+ "1:00 to choose a path, and its own personal bests and leaderboard seeds. Applies to the next run.",
+		position = 31,
+		section = modeSection
+	)
+	default RunMode runMode()
+	{
+		return RunMode.STANDARD;
+	}
 
 	@ConfigSection(
 		name = "Leaderboard",

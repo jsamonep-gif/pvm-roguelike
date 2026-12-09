@@ -8,6 +8,7 @@ import com.pvmroguelike.achievements.Achievement;
 import com.pvmroguelike.achievements.AchievementManager;
 import com.pvmroguelike.achievements.AchievementTier;
 import com.pvmroguelike.data.WeeklySeed;
+import com.pvmroguelike.model.RunMode;
 import com.pvmroguelike.model.RunRecord;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
@@ -165,7 +166,8 @@ public class RoguelikePanel extends PluginPanel
 
 		// In IDLE, show what the next run will be; otherwise what the current/last run is.
 		boolean ranked = state == RunState.IDLE ? config.rankedRun() : runManager.isRanked();
-		modeValue.setText(ranked ? "Leaderboard" : "Casual");
+		RunMode mode = state == RunState.IDLE ? config.runMode() : runManager.getRunMode();
+		modeValue.setText((ranked ? "Leaderboard" : "Casual") + (mode == RunMode.EXPEDITION ? " / Exped." : ""));
 		modeValue.setForeground(ranked ? RISKY_COLOR : Color.WHITE);
 		statusValue.setText(prettyState(state));
 		bracketValue.setText(bracket == null ? "-" : bracket.getDisplayName());
@@ -243,7 +245,18 @@ public class RoguelikePanel extends PluginPanel
 	private void buildIdle()
 	{
 		boolean ranked = config.rankedRun();
-		actionArea.add(sectionLabel(ranked ? "Leaderboard run" : "Ready?"));
+		RunMode mode = config.runMode();
+		boolean expedition = mode == RunMode.EXPEDITION;
+		actionArea.add(sectionLabel((ranked ? "Leaderboard " : "") + (expedition ? "Expedition" : ranked ? "run" : "Ready?")));
+		if (expedition)
+		{
+			JLabel info = wrapText("Bankless: pack your bag before Stage 1. After that, banks, the Grand Exchange, "
+				+ "trading, restoration pools and house storage end the run. +0.5x score, +1:00 travel time per "
+				+ "stage, 1:00 to choose each path.");
+			info.setForeground(BOON_COLOR);
+			actionArea.add(info);
+			actionArea.add(Box.createVerticalStrut(6));
+		}
 		if (ranked)
 		{
 			Instant now = Instant.now();
@@ -261,13 +274,21 @@ public class RoguelikePanel extends PluginPanel
 		actionArea.add(Box.createVerticalStrut(8));
 		actionArea.add(button("Start New Run", () -> runManager.startRun()));
 		actionArea.add(Box.createVerticalStrut(12));
-		actionArea.add(buildBestsSection(ranked));
+		actionArea.add(buildBestsSection(ranked, mode));
 	}
 
 	private void buildChoosingPath()
 	{
 		actionArea.add(sectionLabel("Choose your path - Stage " + runManager.getStage()));
-		if (runManager.isPrepPenaltyEnabled())
+		if (runManager.isPacking())
+		{
+			JLabel packing = wrapText("Pack your bag: the bank stays open, with no clock, until you choose a path. "
+				+ "Teleports, food and a spare weapon are all you'll have.");
+			packing.setForeground(SAFE_COLOR);
+			actionArea.add(packing);
+			actionArea.add(Box.createVerticalStrut(6));
+		}
+		else if (runManager.isPrepPenaltyEnabled())
 		{
 			prepLabel = new JLabel();
 			prepLabel.setFont(FontManager.getRunescapeBoldFont());
@@ -457,7 +478,7 @@ public class RoguelikePanel extends PluginPanel
 	}
 
 	/** Personal bests for the selected mode, one line per bracket that has a record. */
-	private JLabel buildBestsSection(boolean ranked)
+	private JLabel buildBestsSection(boolean ranked, RunMode mode)
 	{
 		if (!runHistory.hasAccount())
 		{
@@ -465,7 +486,8 @@ public class RoguelikePanel extends PluginPanel
 		}
 		String week = WeeklySeed.weekId(Instant.now());
 		StringBuilder sb = new StringBuilder("<b>Personal bests (")
-			.append(ranked ? "leaderboard" : "casual").append(")</b><br>");
+			.append(ranked ? "leaderboard" : "casual")
+			.append(mode == RunMode.EXPEDITION ? ", Expedition" : "").append(")</b><br>");
 		boolean any = false;
 		for (Bracket b : Bracket.values())
 		{
@@ -473,7 +495,7 @@ public class RoguelikePanel extends PluginPanel
 			{
 				continue;
 			}
-			Optional<RunRecord> best = runHistory.best(ranked, b);
+			Optional<RunRecord> best = runHistory.best(ranked, mode, b);
 			if (!best.isPresent())
 			{
 				continue;
@@ -483,7 +505,7 @@ public class RoguelikePanel extends PluginPanel
 				best.get().getStagesCleared()));
 			if (ranked)
 			{
-				Optional<RunRecord> weekly = runHistory.weeklyBest(week, b);
+				Optional<RunRecord> weekly = runHistory.weeklyBest(week, mode, b);
 				sb.append(weekly.isPresent()
 					? String.format("<br>&nbsp;&nbsp;This week: %,d", weekly.get().getScore())
 					: "<br>&nbsp;&nbsp;This week: -");

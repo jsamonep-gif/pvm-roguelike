@@ -11,7 +11,7 @@ import lombok.Value;
  * within a ruleset version, so every ranked score is comparable. Changing settings mid-run has no effect.
  */
 @Value
-@Builder
+@Builder(toBuilder = true)
 public class RunRules
 {
 	/**
@@ -31,6 +31,7 @@ public class RunRules
 		.autoPickAtCap(true)
 		.failOnLogout(true)
 		.inventoryGearOnly(true)
+		.mode(RunMode.STANDARD)
 		.build();
 
 	boolean ranked;
@@ -43,6 +44,10 @@ public class RunRules
 	boolean autoPickAtCap;
 	boolean failOnLogout;
 	boolean inventoryGearOnly;
+	/** Standard or Expedition. Null in old builders means Standard. */
+	RunMode mode;
+	/** Extra seconds added to every stage timer for travel (Expedition). */
+	int travelSeconds;
 
 	public static RunRules fromConfig(RoguelikeConfig config)
 	{
@@ -57,7 +62,35 @@ public class RunRules
 			.autoPickAtCap(config.autoPickAtCap())
 			.failOnLogout(config.failOnLogout())
 			.inventoryGearOnly(config.inventoryGearOnly())
+			.mode(RunMode.STANDARD)
 			.build();
+	}
+
+	/** Expedition prep: 1:00 free to choose a path between stages, plus a 1:00 travel allowance per stage. */
+	public static final int EXPEDITION_PREP_GRACE_SECONDS = 60;
+	public static final int EXPEDITION_TRAVEL_SECONDS = 60;
+
+	/** These rules played in the given mode. */
+	public RunRules withMode(RunMode m)
+	{
+		if (m != RunMode.EXPEDITION)
+		{
+			return toBuilder().mode(RunMode.STANDARD).travelSeconds(0).build();
+		}
+		return toBuilder().mode(RunMode.EXPEDITION)
+			.prepGraceSeconds(Math.min(prepGraceSeconds, EXPEDITION_PREP_GRACE_SECONDS))
+			.travelSeconds(EXPEDITION_TRAVEL_SECONDS)
+			.build();
+	}
+
+	public RunMode getModeOrStandard()
+	{
+		return mode == null ? RunMode.STANDARD : mode;
+	}
+
+	public boolean isExpedition()
+	{
+		return mode == RunMode.EXPEDITION;
 	}
 
 	public boolean isPrepPenaltyEnabled()

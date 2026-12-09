@@ -19,6 +19,8 @@ public class RunRecord
 	String weekId;
 	String seedLabel;
 	Bracket bracket;
+	/** Null in records saved before Expedition existed (= Standard). */
+	RunMode mode;
 	String playerName;
 	int stagesCleared;
 	long score;
@@ -27,4 +29,9 @@ public class RunRecord
 	String endReason;
 	List<String> cards;
 	List<StageResult> stages;
+
+	public RunMode getModeOrStandard()
+	{
+		return mode == null ? RunMode.STANDARD : mode;
+	}
 }

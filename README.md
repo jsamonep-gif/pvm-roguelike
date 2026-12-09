@@ -96,9 +96,37 @@ Curses add to your score multiplier. Rarer curses are harsher and pay more.
 A style counts as used when you gain its combat XP while fighting a monster (Attack or Strength for Melee).
 No Overheads and Faithless can't be owned together, and neither can Style Lock and One Style.
 
+## Expedition mode (bankless)
+
+Set **Run mode** to **Expedition** in the plugin settings for a bankless run.
+
+- **Pack your bag:** before Stage 1 the bank stays open with no clock. Once you choose your first path, the
+  bank locks for the rest of the run.
+- **After that, these end the run:** opening a bank, deposit box or group storage; the Grand Exchange; a
+  player trade; drinking from a restoration pool; house costume-room storage; or sending a house servant to
+  the bank.
+- **Allowed:** teleports you packed, your house's portals, jewellery box, fairy ring and spirit tree, picking
+  up loot, and shops.
+- **Scoring and timers:** +0.5x score on every stage, +1:00 travel time on every stage timer, and 1:00 free
+  to choose each path.
+- **Separate records:** Expedition has its own personal bests and leaderboard seeds.
+
+Expedition-only cards:
+
+| Card | Type | Effect |
+|---|---|---|
+| Scavenger | Common boon | Your next loot task counts drops at double value |
+| Pathfinder | Rare boon | +1:00 travel time on every future stage (stacks) |
+| Sanctuary | Rare boon | Use a restoration pool once without ending the run |
+| Supply Cache | Rare boon | Open a bank once without ending the run |
+| Rationing | Common curse | +0.2x; timers +1:00, but each food eaten costs 10s |
+| Lost | Common curse | +0.3x; no travel allowance |
+
+Iron Discipline isn't offered in Expedition, since banking already ends the run.
+
 ## Achievements
 
-32 achievements across Depth, Score, Underdog, Curses, Cards, Clutch, Leaderboard and Variety. Most have
+34 achievements across Depth, Score, Underdog, Curses, Cards, Clutch, Leaderboard, Variety and Expedition. Most have
 Bronze, Silver and Gold goals. Open **Show achievements** at the bottom of the sidebar to see your progress.
 Unlocks are announced in chat, and **Copy run summary** includes your total.
 

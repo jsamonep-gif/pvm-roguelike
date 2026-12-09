@@ -1,5 +1,6 @@
 package com.pvmroguelike;
 
+import com.pvmroguelike.model.RunMode;
 import com.pvmroguelike.model.RunRecord;
 import com.pvmroguelike.model.StageResult;
 import com.pvmroguelike.model.StageTask;
@@ -35,12 +36,14 @@ public final class RunSummary
 		sb.append("PvM Roguelike - ");
 		if (r.isRanked())
 		{
-			sb.append("LEADERBOARD RUN - Week ").append(r.getWeekId())
+			sb.append(r.getModeOrStandard() == RunMode.EXPEDITION ? "LEADERBOARD EXPEDITION - Week " : "LEADERBOARD RUN - Week ")
+				.append(r.getWeekId())
 				.append(" (ruleset v").append(r.getRulesetVersion()).append(")");
 		}
 		else
 		{
-			sb.append("Casual run (custom settings, not leaderboard eligible)");
+			sb.append(r.getModeOrStandard() == RunMode.EXPEDITION ? "Casual Expedition" : "Casual run")
+				.append(" (custom settings, not leaderboard eligible)");
 		}
 		sb.append('\n');
 

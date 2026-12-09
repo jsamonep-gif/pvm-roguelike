@@ -54,7 +54,7 @@ public class AchievementTest
 					a.isLowerIsBetter() ? t[i] < t[i - 1] : t[i] > t[i - 1]);
 			}
 		}
-		assertEquals(32, Achievement.values().length);
+		assertEquals(34, Achievement.values().length);
 	}
 
 	@Test

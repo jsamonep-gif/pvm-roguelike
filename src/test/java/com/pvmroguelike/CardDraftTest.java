@@ -3,6 +3,7 @@ package com.pvmroguelike;
 import com.pvmroguelike.model.Card;
 import com.pvmroguelike.model.CardRarity;
 import com.pvmroguelike.model.LoadoutTier;
+import com.pvmroguelike.model.RunMode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -23,7 +24,7 @@ public class CardDraftTest
 		List<Card> owned = new ArrayList<>();
 		for (int stage = 1; stage <= 30; stage++)
 		{
-			List<Card> draft = RunManager.drawCards(random, stage, owned);
+			List<Card> draft = RunManager.drawCards(random, stage, owned, RunMode.STANDARD);
 			assertEquals(3, draft.size());
 			assertEquals(3, draft.stream().map(Card::getEffect).distinct().count());
 			for (Card c : draft)
@@ -35,13 +36,48 @@ public class CardDraftTest
 	}
 
 	@Test
+	public void cardsOnlyAppearInTheirMode()
+	{
+		Random random = new Random(5);
+		for (int i = 0; i < 3000; i++)
+		{
+			int stage = 1 + i % 12;
+			for (Card c : RunManager.drawCards(random, stage, Collections.emptyList(), RunMode.STANDARD))
+			{
+				assertTrue(c + " offered in Standard", c.getOnlyMode() == null && c.isAvailableIn(RunMode.STANDARD));
+			}
+			for (Card c : RunManager.drawCards(random, stage, Collections.emptyList(), RunMode.EXPEDITION))
+			{
+				assertTrue(c + " offered in Expedition", c != Card.IRON_DISCIPLINE);
+			}
+		}
+		assertFalse(Card.LOST.isDraftable(Collections.singletonList(Card.PATHFINDER)));
+		assertFalse(Card.RATIONING.isDraftable(Collections.singletonList(Card.FASTING)));
+	}
+
+	@Test
+	public void expeditionRules()
+	{
+		com.pvmroguelike.model.RunRules exp = com.pvmroguelike.model.RunRules.RANKED.withMode(RunMode.EXPEDITION);
+		assertTrue(exp.isExpedition());
+		assertEquals(60, exp.getPrepGraceSeconds());
+		assertEquals(60, exp.getTravelSeconds());
+		assertEquals(0, com.pvmroguelike.model.RunRules.RANKED.withMode(RunMode.STANDARD).getTravelSeconds());
+		assertEquals(com.pvmroguelike.data.WeeklySeed.seedFor("2026-W50", com.pvmroguelike.model.Bracket.VETERAN),
+			com.pvmroguelike.data.WeeklySeed.seedFor("2026-W50", com.pvmroguelike.model.Bracket.VETERAN, RunMode.STANDARD));
+		assertTrue(com.pvmroguelike.data.WeeklySeed.seedFor("2026-W50", com.pvmroguelike.model.Bracket.VETERAN,
+			RunMode.EXPEDITION) != com.pvmroguelike.data.WeeklySeed.seedFor("2026-W50",
+			com.pvmroguelike.model.Bracket.VETERAN, RunMode.STANDARD));
+	}
+
+	@Test
 	public void sameSeedSameDraft()
 	{
 		List<Card> owned = Arrays.asList(Card.GLASS_CANNON, Card.CHRONO_SHARD_C);
 		for (int stage = 1; stage <= 12; stage++)
 		{
-			assertEquals(RunManager.drawCards(new Random(99 + stage), stage, owned),
-				RunManager.drawCards(new Random(99 + stage), stage, owned));
+			assertEquals(RunManager.drawCards(new Random(99 + stage), stage, owned, RunMode.STANDARD),
+				RunManager.drawCards(new Random(99 + stage), stage, owned, RunMode.STANDARD));
 		}
 	}
 

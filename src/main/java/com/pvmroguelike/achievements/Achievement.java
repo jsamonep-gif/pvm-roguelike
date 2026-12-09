@@ -68,7 +68,12 @@ public enum Achievement
 		Format.NONE, false),
 	RISK_TAKER("Variety", "Risk Taker", "Risky tasks cleared in a row in one run", Format.COUNT, false, 3, 6, 10),
 	WILD_CARD("Variety", "Wild Card", "Wildcard choices cleared across all runs", Format.COUNT, false, 5, 15, 40),
-	BOSS_HUNTER("Variety", "Boss Hunter", "Boss tasks cleared across all runs", Format.COUNT, false, 10, 50, 150);
+	BOSS_HUNTER("Variety", "Boss Hunter", "Boss tasks cleared across all runs", Format.COUNT, false, 10, 50, 150),
+	// Expedition
+	EXPEDITION_DIVER("Expedition", "Expedition Diver", "Clear this stage on an Expedition", Format.STAGE, false,
+		5, 10, 15),
+	LIVING_OFF_THE_LAND("Expedition", "Living off the Land", "Clear an Expedition stage with no food left",
+		Format.NONE, false);
 
 	public enum Format
 	{

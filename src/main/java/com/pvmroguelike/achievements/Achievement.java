@@ -73,6 +73,16 @@ public enum Achievement
 	EXPEDITION_DIVER("Expedition", "Expedition Diver", "Clear this stage on an Expedition", Format.STAGE, false,
 		5, 10, 15),
 	LIVING_OFF_THE_LAND("Expedition", "Living off the Land", "Clear an Expedition stage with no food left",
+		Format.NONE, false),
+	SURVIVALIST("Expedition", "Survivalist", "Expedition stages cleared in a row with no food left", Format.COUNT,
+		false, 3, 5, 8),
+	LIGHT_PACKER("Expedition", "Light Packer", "Embark with 10 or fewer inventory items, then clear Stage 5",
+		Format.NONE, false),
+	HERMIT("Expedition", "Hermit", "Clear Stage 10 on an Expedition without drafting Supply Cache or Sanctuary",
+		Format.NONE, false),
+	LONG_HAUL("Expedition", "Long Haul", "Clear Stage 10 on an Expedition holding Rationing or Lost",
+		Format.NONE, false),
+	TRAILBLAZER("Expedition", "Trailblazer", "Finish a leaderboard Expedition run (1+ stage cleared)",
 		Format.NONE, false);
 
 	public enum Format

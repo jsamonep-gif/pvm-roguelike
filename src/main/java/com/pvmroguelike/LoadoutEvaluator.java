@@ -131,6 +131,7 @@ public class LoadoutEvaluator
 	/** Run peaks of the two raw values. Card modifiers are applied on read, so a boon helps even after a peak. */
 	private volatile long peakRaw;
 	private volatile long peakRawNoTop;
+	private volatile int inventoryItemCount;
 
 	// Card modifiers (set by RunManager)
 	private volatile long gearAllowance;
@@ -170,17 +171,29 @@ public class LoadoutEvaluator
 		}
 
 		ItemContainer inventory = client.getItemContainer(INVENTORY_CONTAINER_ID);
+		int slots = 0;
 		if (inventory != null)
 		{
 			for (Item item : inventory.getItems())
 			{
 				total += valueOf(item, true);
+				if (item.getId() > 0)
+				{
+					slots++;
+				}
 			}
 		}
+		inventoryItemCount = slots;
 
 		currentRaw = total;
 		currentRawNoTop = total - topWorn;
 		return getCurrentValue();
+	}
+
+	/** Occupied inventory slots as of the last {@link #recalculate()}. Safe from any thread. */
+	public int getInventoryItemCount()
+	{
+		return inventoryItemCount;
 	}
 
 	/** True if the inventory holds anything with an "Eat" option. Client thread only. */

@@ -54,7 +54,9 @@ public class AchievementTest
 					a.isLowerIsBetter() ? t[i] < t[i - 1] : t[i] > t[i - 1]);
 			}
 		}
-		assertEquals(34, Achievement.values().length);
+		assertEquals(39, Achievement.values().length);
+		assertEquals(AchievementTier.SILVER, Achievement.SURVIVALIST.tierFor(5));
+		assertTrue(Achievement.LIGHT_PACKER.isOneOff() && Achievement.TRAILBLAZER.isOneOff());
 	}
 
 	@Test

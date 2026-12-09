@@ -113,6 +113,10 @@ public class RunManager
 	private boolean prepDebtEver;
 	private boolean secondWindSavedThisStage;
 	private boolean currentIsWildcard;
+	/** Inventory slots used when the Expedition embarked (Light Packer). */
+	private int embarkItemCount = Integer.MAX_VALUE;
+	private int noFoodStreak;
+	private boolean reliefDrafted;
 
 	// ---- Expedition
 	/** True once the first path is chosen: from then on the bank is locked in Expedition runs. */
@@ -245,6 +249,10 @@ public class RunManager
 		secondWindSavedThisStage = false;
 		lastPrepDebtSeconds = computePrepDebtSeconds();
 		prepDebtEver |= lastPrepDebtSeconds > 0;
+		if (!embarked)
+		{
+			embarkItemCount = loadoutEvaluator.getInventoryItemCount();
+		}
 		embarked = true;
 		scavengerActive = false;
 		if (pendingScavenger > 0 && currentTask.getType() == TaskType.LOOT_VALUE)
@@ -978,6 +986,23 @@ public class RunManager
 			if (!loadoutEvaluator.hasFoodInInventory())
 			{
 				achievements.grant(Achievement.LIVING_OFF_THE_LAND, test);
+				achievements.record(Achievement.SURVIVALIST, ++noFoodStreak, test);
+			}
+			else
+			{
+				noFoodStreak = 0;
+			}
+			if (stage >= 5 && embarkItemCount <= 10)
+			{
+				achievements.grant(Achievement.LIGHT_PACKER, test);
+			}
+			if (stage >= 10 && !reliefDrafted)
+			{
+				achievements.grant(Achievement.HERMIT, test);
+			}
+			if (stage >= 10 && (has(CardEffect.RATIONING) || has(CardEffect.LOST)))
+			{
+				achievements.grant(Achievement.LONG_HAUL, test);
 			}
 		}
 		achievements.record(Achievement.HIGH_SCORER, totalScore, test);
@@ -1052,6 +1077,10 @@ public class RunManager
 
 	private void trackDraft(Card card)
 	{
+		if (card.getEffect() == CardEffect.SUPPLY_CACHE || card.getEffect() == CardEffect.SANCTUARY)
+		{
+			reliefDrafted = true;
+		}
 		if (!tracking())
 		{
 			return;
@@ -1087,6 +1116,10 @@ public class RunManager
 		boolean test = achievementMode == AchievementMode.TEST;
 		achievements.record(Achievement.WEEKLY_REGULAR, achievements.addToSet("weeks", weekId, test), test);
 		achievements.record(Achievement.STREAK, achievements.longestWeekStreak("weeks", test), test);
+		if (rules.isExpedition())
+		{
+			achievements.grant(Achievement.TRAILBLAZER, test);
+		}
 		if (previousWeekly.isPresent() && totalScore > previousWeekly.get().getScore()
 			&& achievements.addWeeklyBeat(weekId, test) >= 3)
 		{
@@ -1183,6 +1216,9 @@ public class RunManager
 		prepDebtEver = false;
 		secondWindSavedThisStage = false;
 		currentIsWildcard = false;
+		embarkItemCount = Integer.MAX_VALUE;
+		noFoodStreak = 0;
+		reliefDrafted = false;
 		embarked = false;
 		pendingScavenger = 0;
 		scavengerActive = false;

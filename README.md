@@ -6,7 +6,8 @@ multiplier, so a rag setup that goes deep can beat a max setup.
 
 ## How a run works
 
-1. **Start a run** from the sidebar (red dice icon). Your bracket is set from your Combat and Slayer levels:
+1. **Start a run** from the sidebar (red dice icon). Pick **Standard** or **Expedition** and whether it's a
+   **Leaderboard run**; your choice is remembered. Your bracket is set from your Combat and Slayer levels:
    - **Initiate**: Combat under 85 or Slayer under 55
    - **Veteran**: Combat 85-110 and Slayer 55-84
    - **Grandmaster**: Combat 111+ and Slayer 85+
@@ -98,7 +99,7 @@ No Overheads and Faithless can't be owned together, and neither can Style Lock a
 
 ## Expedition mode (bankless, beta)
 
-Set **Run mode** to **Expedition (beta)** in the plugin settings for a bankless run. It's still being tested,
+Pick **Expedition** on the sidebar's start screen for a bankless run. It's still being tested,
 so please report anything that ends a run when it shouldn't.
 
 - **Pack your bag:** before Stage 1 the bank stays open with no clock. Once you choose your first path, the
@@ -136,7 +137,7 @@ tool, don't count.
 
 ## Leaderboard runs
 
-Tick **Leaderboard run** in the plugin settings for a run that can be compared with other players:
+Tick **Leaderboard run** on the sidebar's start screen for a run that can be compared with other players:
 
 - Fixed rules (your timer, prep and loadout settings are ignored; testing tools are off).
 - A fixed task list per bracket. Grandmaster leaderboard runs assume Regicide, Dragon Slayer II, Secrets of the

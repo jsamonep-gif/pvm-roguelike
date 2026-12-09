@@ -21,12 +21,7 @@ public interface RoguelikeConfig extends Config
 	)
 	String testingSection = "testing";
 
-	@ConfigSection(
-		name = "Run mode",
-		description = "Standard, or Expedition: a bankless run.",
-		position = 30
-	)
-	String modeSection = "mode";
+	// Run mode and Leaderboard run are chosen on the sidebar's start screen, so they're hidden here.
 
 	@ConfigItem(
 		keyName = "runMode",
@@ -36,19 +31,13 @@ public interface RoguelikeConfig extends Config
 			+ "+0.5x score, a 1:00 travel allowance per stage, 1:00 to choose a path, and its own personal bests "
 			+ "and leaderboard seeds. Applies to the next run.",
 		position = 31,
-		section = modeSection
+		hidden = true
 	)
 	default RunMode runMode()
 	{
 		return RunMode.STANDARD;
 	}
 
-	@ConfigSection(
-		name = "Leaderboard",
-		description = "Leaderboard runs use fixed rules and a shared weekly seed so scores are comparable.",
-		position = 40
-	)
-	String leaderboardSection = "leaderboard";
 
 	@ConfigItem(
 		keyName = "rankedRun",
@@ -57,7 +46,7 @@ public interface RoguelikeConfig extends Config
 			+ "the fixed task list for your bracket and this week's shared seed. Dev tools and bracket override "
 			+ "are disabled. Takes effect when you start a run.",
 		position = 41,
-		section = leaderboardSection
+		hidden = true
 	)
 	default boolean rankedRun()
 	{

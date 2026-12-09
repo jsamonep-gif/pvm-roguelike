@@ -36,12 +36,14 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.SwingConstants;
 import javax.swing.border.EmptyBorder;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
@@ -64,6 +66,7 @@ public class RoguelikePanel extends PluginPanel
 	private final RoguelikeConfig config;
 	private final RunHistory runHistory;
 	private final AchievementManager achievements;
+	private final ConfigManager configManager;
 
 	private final JLabel modeValue = valueLabel();
 	private final JLabel statusValue = valueLabel();
@@ -89,11 +92,12 @@ public class RoguelikePanel extends PluginPanel
 
 	@Inject
 	public RoguelikePanel(RunManager runManager, LoadoutEvaluator loadoutEvaluator, ClientThread clientThread,
-		RoguelikeConfig config, RunHistory runHistory, AchievementManager achievements)
+		RoguelikeConfig config, RunHistory runHistory, AchievementManager achievements, ConfigManager configManager)
 	{
 		// Wrapped in a scroll pane: the achievements list is taller than most windows, and an unwrapped panel
 		// makes RuneLite resize the whole client to fit it.
 		super(true);
+		this.configManager = configManager;
 		this.achievements = achievements;
 		this.runManager = runManager;
 		this.loadoutEvaluator = loadoutEvaluator;
@@ -247,7 +251,40 @@ public class RoguelikePanel extends PluginPanel
 		boolean ranked = config.rankedRun();
 		RunMode mode = config.runMode();
 		boolean expedition = mode == RunMode.EXPEDITION;
-		actionArea.add(sectionLabel((ranked ? "Leaderboard " : "") + (expedition ? "Expedition" : ranked ? "run" : "Ready?")));
+		actionArea.add(sectionLabel("New run"));
+
+		// Mode picker: the choice is saved, so it's remembered next session.
+		JPanel modes = new JPanel(new GridLayout(1, 2, 4, 0));
+		modes.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		modes.setAlignmentX(Component.LEFT_ALIGNMENT);
+		for (RunMode m : RunMode.values())
+		{
+			JButton b = edtButton(m.getDisplayName(), () -> setNextRun("runMode", m));
+			b.setHorizontalAlignment(SwingConstants.CENTER);
+			if (m == mode)
+			{
+				b.setBackground(ColorScheme.MEDIUM_GRAY_COLOR);
+				b.setFont(FontManager.getRunescapeBoldFont());
+			}
+			else
+			{
+				b.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+			}
+			modes.add(b);
+		}
+		modes.setMaximumSize(new Dimension(Integer.MAX_VALUE, modes.getPreferredSize().height));
+		actionArea.add(modes);
+		actionArea.add(Box.createVerticalStrut(4));
+
+		JCheckBox leaderboard = new JCheckBox("Leaderboard run", ranked);
+		leaderboard.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		leaderboard.setForeground(ranked ? RISKY_COLOR : Color.WHITE);
+		leaderboard.setFocusPainted(false);
+		leaderboard.setAlignmentX(Component.LEFT_ALIGNMENT);
+		leaderboard.addActionListener(e -> setNextRun("rankedRun", leaderboard.isSelected()));
+		actionArea.add(leaderboard);
+		actionArea.add(Box.createVerticalStrut(6));
+
 		if (expedition)
 		{
 			JLabel info = wrapText("Bankless: pack your bag before Stage 1. After that, banks, the Grand Exchange, "
@@ -276,6 +313,13 @@ public class RoguelikePanel extends PluginPanel
 		actionArea.add(button("Start New Run", () -> runManager.startRun()));
 		actionArea.add(Box.createVerticalStrut(12));
 		actionArea.add(buildBestsSection(ranked, mode));
+	}
+
+	/** Save a next-run choice. The config change event rebuilds the panel; rebuild now too so it feels instant. */
+	private void setNextRun(String key, Object value)
+	{
+		configManager.setConfiguration(RoguelikeConfig.GROUP, key, value);
+		forceRebuild();
 	}
 
 	private void buildChoosingPath()

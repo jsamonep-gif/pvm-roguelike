@@ -18,7 +18,7 @@ public class RunRules
 	 * Bump whenever anything that affects ranked play changes: these numbers, the ranked task list,
 	 * card list or order, scoring, or seed derivation. Old and new scores aren't comparable.
 	 */
-	public static final int RANKED_RULESET_VERSION = 2;
+	public static final int RANKED_RULESET_VERSION = 3;
 
 	public static final RunRules RANKED = RunRules.builder()
 		.ranked(true)

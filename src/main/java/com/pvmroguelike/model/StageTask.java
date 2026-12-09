@@ -96,14 +96,14 @@ public final class StageTask
 	}
 
 	/**
-	 * Allowed in leaderboard runs: every player in the bracket is guaranteed to be able to do it
-	 * (no quests, and level requirements no higher than the bracket's minimums), so ranked offers
-	 * never depend on an individual account and the weekly seed gives everyone the same tasks.
+	 * Allowed in leaderboard runs: level requirements no higher than the bracket's minimums, and only quests
+	 * the bracket assumes (Grandmaster: Regicide, Dragon Slayer II, Secrets of the North, Desert Treasure II).
+	 * Ranked offers never depend on an individual account, so the weekly seed gives everyone the same tasks.
 	 */
 	public boolean isRankedEligible()
 	{
 		return bracket != Bracket.PRACTICE
-			&& requirements.getQuests().isEmpty()
+			&& bracket.getRankedQuests().containsAll(requirements.getQuests())
 			&& requirements.getSlayerLevel() <= Math.max(1, bracket.getMinSlayer())
 			&& requirements.getCombatLevel() <= Math.max(3, bracket.getMinCombat());
 	}

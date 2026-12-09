@@ -62,6 +62,19 @@ public class TaskPoolTest
 	}
 
 	@Test
+	public void grandmasterLeaderboardIncludesQuestBosses()
+	{
+		List<String> ranked = TaskPool.templatesFor(Bracket.GRANDMASTER).stream()
+			.filter(StageTask::isRankedEligible).map(StageTask::getId).collect(java.util.stream.Collectors.toList());
+		assertTrue(ranked.containsAll(java.util.Arrays.asList("GM_E_ZULRAH", "GM_E_VORKATH", "GM_M_MUSPAH",
+			"GM_M_VARDORVIS", "GM_L_DUKE")));
+		// Other quests (While Guthix Sleeps) and quests below Grandmaster stay out.
+		assertTrue(!ranked.contains("GM_L_TORMENTED"));
+		assertTrue(TaskPool.templatesFor(Bracket.VETERAN).stream()
+			.noneMatch(t -> t.isRankedEligible() && !t.getRequirements().getQuests().isEmpty()));
+	}
+
+	@Test
 	public void practiceIsNeverRanked()
 	{
 		assertTrue(TaskPool.templatesFor(Bracket.PRACTICE).stream().noneMatch(StageTask::isRankedEligible));

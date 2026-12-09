@@ -139,7 +139,8 @@ tool, don't count.
 Tick **Leaderboard run** in the plugin settings for a run that can be compared with other players:
 
 - Fixed rules (your timer, prep and loadout settings are ignored; testing tools are off).
-- A fixed task list per bracket that every player in that bracket can do.
+- A fixed task list per bracket. Grandmaster leaderboard runs assume Regicide, Dragon Slayer II, Secrets of the
+  North and Desert Treasure II, so Zulrah, Vorkath, Phantom Muspah, Vardorvis and Duke Sucellus can come up.
 - A **weekly seed**: everyone in your bracket gets the same tasks and cards each week
   (resets Monday 00:00 UTC).
 
